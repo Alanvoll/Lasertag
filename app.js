@@ -110,10 +110,7 @@ function analyzeExport(raw) {
   };
 }
 
-// Сайт статистики лазертага на GitHub Pages. Каждая игра лежит отдельным файлом в папке games/ репозитория.
-// Список файлов берётся из games/index.json (его собирает GitHub Actions при деплое), а если его нет, из GitHub API.
-const REPO = "Alanvoll/Lasertag", BRANCH = "main";
-const DATA = { games: [], replays: [] };
+const REPO = "Alanvoll/Lasertag";
 const TEAMS = { 0: { name: "Красные", c: "var(--red)" }, 1: { name: "Синие", c: "var(--blue)" }, 2: { name: "Жёлтые", c: "var(--yellow)" }, 3: { name: "Зелёные", c: "var(--green)" } };
 const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -733,10 +730,6 @@ function viewGame(S, key) {
       (w === null ? `<i class="unk" title="Раунд ${i + 1}: не определить">${i + 1}</i>` : `<i style="--c:${TEAMS[w].c}" title="Раунд ${i + 1}: ${TEAMS[w].name}">${i + 1}</i>`)).join("")}</div>
       <p class="note">${plural(m.winners.length, ["раунд", "раунда", "раундов"])}, счёт ${teamIds.map(t => `${TEAMS[t].name.toLowerCase()} ${cnt(t)}`).join(" : ")}. Раунды найдены по командам возрождения с пульта. Раунд проигрывает команда, все игроки которой погибли${g.rounds.exact ? "" : "; часть тагеров без журнала, поэтому победитель некоторых раундов определён по выжившим и может быть неточным"}.</p></section>`;
   }
-  // повтор боя (бета): есть только для игр с журналами девяток
-  const replayHtml = DATA.replays.includes(g.date) ? `<section><h2>Повтор боя <span class="tag">бета</span></h2><div class="replay">
-    <p>Бой раунд за раундом в реальном времени: кто в кого попадал, кто кого выбил, первая кровь, лучший игрок раунда и шанс команд на победу по ходу боя.</p>
-    <a class="btn main" href="replay.html#${esc(g.date)}">Смотреть повтор</a></div></section>` : "";
   // номинации игры
   const pairs = P.flatMap(a => P.map(v => ({ a, v, n: estH(a, v) ? 0 : val(a, v) })));
   const tp = pairs.reduce((a, y) => y.n > a.n ? y : a, { n: 0 });
@@ -750,18 +743,22 @@ function viewGame(S, key) {
   const dhd = `<div class="drow hd"><span></span><span class="half lft"><button data-sk="gave">попал</button></span><span class="half rgt"><button data-sk="took">получил</button></span><span class="bal"><button data-sk="tot">всего</button></span><span class="bal"><button data-sk="ratio" aria-pressed="true">коэф.</button></span></div>`;
   const drowsHtml = (rows, mx) => rows.map(r => `<div class="drow" data-gave="${r.gave}" data-took="${r.took}" data-tot="${r.gave + r.took}" data-ratio="${r.took ? r.gave / r.took : 1e9 + r.gave}" title="попал ${r.gave}, получил ${r.took}, всего ${r.gave + r.took}${r.eg || r.et ? " (≈ — оценка)" : ""}"><span class="nm">${esc(r.o.name)}</span><span class="half lft"><span class="num">${A(r.eg)}${r.gave}</span><i style="--c:${r.cp};width:${(r.gave / mx * 72).toFixed(1)}%"></i></span>
         <span class="half rgt"><i style="--c:${r.co};width:${(r.took / mx * 72).toFixed(1)}%"></i><span class="num">${A(r.et)}${r.took}</span></span><span class="bal">${A(r.eg || r.et)}${r.gave + r.took}</span><span class="bal">${A(r.eg || r.et)}${coefS(r.gave, r.took)}</span></div>`).join("");
-  const byRatio = rows => rows.sort((a, b) => b.gave / (b.took || .5) - a.gave / (a.took || .5));
-  const otherTeam = t => teamIds.find(z => z !== t) ?? t;
+  const byRatio = rows => rows.sort((a, b) => {
+    const score = r => r.took ? r.gave / r.took : Infinity;
+    return score(b) - score(a) || b.gave - a.gave;
+  });
+  const duelColor = (a, v) => {
+    const teams = a.teams.filter(t => valT(a, v, t) > 0);
+    return teams.length === 1 ? TEAMS[teams[0]].c : "currentColor";
+  };
   const duels = [...P].sort((a, b) => b.ratio - a.ratio).map(p => {
-    let body;
-    if (!p.swap) body = dhd + drowsHtml(byRatio(p.foes.map(o => ({ o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p), cp: TEAMS[p.teams[0]].c, co: TEAMS[o.teams[0]].c }))), maxPair);
-    else body = p.teams.map(t => { // сменил команду: отдельный блок за каждую
-      const u = otherTeam(t);
-      const rows = byRatio(P.filter(o => o !== p).map(o => ({ o, gave: valT(p, o, t), took: valT(o, p, u), cp: TEAMS[t].c, co: TEAMS[u].c })).filter(r => r.gave || r.took));
-      const gs = sum(rows, r => r.gave), ks = sum(rows, r => r.took);
-      return `<div class="dpart"><div class="dpart-h">${dot(t)}<b>За ${TEAMS[t].name.toLowerCase().replace(/е$/, "х")}</b><span class="muted">${when(p, t)}</span><span class="dpart-s num">${gs} : ${ks} · ${coefS(gs, ks)}</span></div>${dhd}${drowsHtml(rows, maxPair)}</div>`;
-    }).join("");
-    return `<div class="duel"><div class="duel-head"><div>${who(p)}<span class="duel-sum">попал ${A(p.e.dealt)}${p.dealt} · получил ${A(p.e.recv)}${p.recv}</span></div><div class="ratio">${A(p.e.ratio)}${r2(p.ratio)}<small>попал / получил</small></div></div>
+    const rows = p.foes.map(o => ({
+      o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
+      cp: duelColor(p, o), co: duelColor(o, p)
+    }));
+    const body = dhd + drowsHtml(byRatio(rows), maxPair);
+    const teamHistory = p.swap ? '<div class="duel-team-history">' + p.teams.map(t => dot(t) + ' ' + TEAMS[t].name + ' · ' + when(p, t)).join(' / ') + '</div>' : '';
+    return `<div class="duel"><div class="duel-head"><div>${who(p)}<span class="duel-sum">попал ${A(p.e.dealt)}${p.dealt} · получил ${A(p.e.recv)}${p.recv}</span>${teamHistory}</div><div class="ratio">${A(p.e.ratio)}${r2(p.ratio)}<small>попал / получил</small></div></div>
       <div class="drows" data-sortable>${body}</div></div>`;
   }).join("");
   // кто в кого
@@ -794,17 +791,16 @@ function viewGame(S, key) {
   return `${header("games")}
   <section><span class="eyebrow">${dateRu(g.date)}${g.location ? " · " + esc(g.location) : ""}</span><h1>${esc(g.title || "Игра " + dateShort(g.date))}</h1>
 </section>
-  <section><div class="board">${board}</div></section>
+  <section><div class="board">${board}</div></section>${g.teamEstimateNote ? `<p class="note team-estimate">${esc(g.teamEstimateNote)}</p>` : ""}
   ${roundsHtml}
-  ${replayHtml}
   <section><div class="head"><h2>Игроки</h2><div class="seg" role="group" aria-label="Режим таблицы"><button data-gmode="tot">Всего</button><button data-gmode="rnd">За раунд</button></div></div><div class="scroll"><table id="gameTable"></table></div></section>
   <section><h2>Номинации</h2><div class="noms">${nomTiles(nomRows, who, extraNom, NOMS)}</div></section>
   ${awards.length ? `<section><h2>Ачивки</h2><div class="awards">${awards.map(([t, names, stat, txt]) => `<div class="award"><span class="nt">${esc(t)}</span><span class="row">${String(names || "").split(",").map(n => n.trim()).filter(Boolean).map(n => { const p = P.find(z => z.name === n); return p ? who(p) : esc(n); }).join(" ")}</span><span class="stat">${esc(stat)}</span><span class="txt">${esc(txt)}</span></div>`).join("")}</div></section>` : ""}
-  <section><h2>Дуэли</h2><div class="duels">${duels}</div><p class="note">Заголовки столбцов в карточке сортируют её список. Слева — сколько раз игрок попал в соперника, справа — сколько раз соперник попал в него. «Всего» — сумма, то есть как часто эти двое сходились в бою. У сменивших команду отдельный блок за каждую команду.</p></section>
+  <section><h2>Дуэли</h2><div class="duels">${duels}</div><p class="note">Заголовки столбцов в карточке сортируют её список. Слева — сколько раз игрок попал в соперника, справа — сколько раз соперник попал в него. «Всего» — сумма, то есть как часто эти двое сходились в бою.</p></section>
   <section><h2>Кто в кого</h2><div class="grids">${grids}</div><p class="note">Строка — кто стрелял, столбец — в кого попал.${P.some(p => p.e.recv && p.est.size) ? " Курсивом и «≈» — оценка: тагер не считан, попадания по нему поделены между стрелявшими по тому, как каждый попадал в остальных соперников и как тот попадал в него." : ""}</p></section>
   <section><h2>Фраги</h2>${frags}<p class="note">Фраг засчитан тому, кто попал последним перед смертью. Тагеры 7-го поколения не пишут журнал, их смерти поделены между стрелявшими пропорционально попаданиям с поправкой на то, как часто стрелок добивал.</p></section>
   <section><h2>Личные счёты</h2><div class="scroll"><table><thead><tr><th class="l">Игрок</th><th class="l">Груша для битья</th><th class="l">Личный кошмар</th></tr></thead><tbody>${feuds}</tbody></table></div></section>
-  ${state.canEdit ? `<section class="admin"><h3>Управление игрой</h3><div class="row"><a class="btn" href="#edit-${x.key}">Изменить имена, дату и ачивки</a><a class="btn danger" href="https://github.com/${REPO}/delete/${BRANCH}/games/${encodeURIComponent(g.file)}" target="_blank" rel="noopener">Удалить на GitHub</a></div><p class="note">Файл игры: <a href="https://github.com/${REPO}/blob/${BRANCH}/games/${encodeURIComponent(g.file)}" target="_blank" rel="noopener">games/${esc(g.file)}</a>. Править и удалять может только владелец репозитория.</p></section>` : ""}
+  ${state.canEdit ? `<section class="admin"><h3>Управление игрой</h3><div class="row"><a class="btn" href="#edit-${x.key}">Изменить имена, дату и ачивки</a></div><p class="note">Файл игры: <code>games/${esc(g.file)}</code>.</p></section>` : ""}
   ${footer()}`;
 }
 let gameMode = "tot";
@@ -847,8 +843,8 @@ function knownNames() { // последнее имя для каждого та�
 function editorHtml(g, title, isNew) {
   const names = knownNames();
   return `${header(isNew ? "upload" : "games")}<section class="admin"><h2>${title}</h2>
-    ${isNew ? `<p class="note">Выберите JSON из приложения LT. Сайт посчитает статистику, вы впишете имена и скачаете готовый файл игры. Его нужно загрузить в папку <a href="https://github.com/${REPO}/tree/${BRANCH}/games" target="_blank" rel="noopener">games</a> на GitHub, после этого игра появится на сайте у всех.</p>
-    <label>JSON игры из приложения LT<input type="file" id="file" accept=".json,application/json"></label>` : `<p class="note">Поправьте поля и скачайте файл. Затем загрузите его в папку games на GitHub с тем же именем, он заменит старый.</p>`}
+    ${isNew ? `<p class="note">Выберите JSON из приложения LT. Сайт посчитает статистику, вы впишете имена и скачаете готовый файл игры. Сохраните его в общей папке games и пересоберите индекс.</p>
+    <label>JSON игры из приложения LT<input type="file" id="file" accept=".json,application/json"></label>` : `<p class="note">Поправьте поля и скачайте файл. Сохраните его в папке games под прежним именем и пересоберите индекс.</p>`}
     <p class="msg" id="upMsg"></p>
     ${g ? `<div class="fields"><label>Дата<input type="date" id="fDate" value="${esc(g.date)}"></label><label>Название<input id="fTitle" value="${esc(g.title)}" placeholder="Игра ${dateShort(g.date)}"></label><label>Локация<input id="fLoc" list="locList" value="${esc(g.location || "")}" placeholder="Склады, Зубр…"><datalist id="locList">${[...new Set([...LOC_ORDER, ...locsOf()])].map(x => `<option value="${esc(x)}">`).join("")}</datalist></label></div>
     <div class="scroll"><table><thead><tr><th class="l">Тагер</th><th class="l">Команда</th><th class="l">Игрок</th><th>Выстрелы</th><th>Попал</th></tr></thead><tbody>
@@ -904,33 +900,11 @@ function editorInit(isNew, idx) {
     const g = readForm(structuredClone(isNew ? draft : DATA.games[idx]));
     const name = fileFor(g, isNew);
     download(name, g);
-    const up = `https://github.com/${REPO}/upload/${BRANCH}/games`;
     msg.className = "msg ok";
-    msg.innerHTML = `Файл <b>${esc(name)}</b> скачан. Теперь <a href="${up}" target="_blank" rel="noopener">загрузите его в папку games на GitHub</a> и нажмите Commit changes.
-      ${isNew ? "" : "Имя файла то же, поэтому он заменит старую версию."} Сайт обновится сам через минуту-две.`;
+    msg.innerHTML = `Файл <b>${esc(name)}</b> скачан. Поместите его в общую папку games, выполните <code>node .github/build-index.mjs</code> из корня проекта и обновите страницу.`;
   };
 }
 
-// ---------- загрузка игр ----------
-async function loadGames() {
-  const bust = "?t=" + Date.now();
-  let list = null;
-  try { // список, собранный при деплое
-    const r = await fetch("games/index.json" + bust, { cache: "no-store" });
-    if (r.ok) list = (await r.json()).map(x => ({ file: x.file, url: "games/" + encodeURIComponent(x.file) + "?v=" + (x.v || "") }));
-  } catch (e) {}
-  if (!list) { // запасной путь: содержимое папки через GitHub API
-    const r = await fetch(`https://api.github.com/repos/${REPO}/contents/games?ref=${BRANCH}`);
-    if (!r.ok) throw new Error("не удалось получить список игр (" + r.status + ")");
-    list = (await r.json()).filter(x => x.type === "file" && /\.json$/i.test(x.name) && x.name !== "index.json").map(x => ({ file: x.name, url: x.download_url }));
-  }
-  const games = await Promise.all(list.map(async x => {
-    try { const r = await fetch(x.url); if (!r.ok) return null; const g = await r.json(); return g && Array.isArray(g.players) && Array.isArray(g.hits) ? { ...g, file: x.file } : null; }
-    catch (e) { return null; }
-  }));
-  try { const r = await fetch("replays/index.json" + bust, { cache: "no-store" }); if (r.ok) DATA.replays = await r.json(); } catch (e) {}
-  DATA.games = games.filter(Boolean).sort((a, b) => (a.date || "").localeCompare(b.date || "") || a.file.localeCompare(b.file));
-}
 
 // ---------- маршрутизация ----------
 function render() {

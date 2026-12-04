@@ -1,6 +1,5 @@
 // Лазертаг · новый сайт. Один экран из четырёх блоков (Главная, Игры, Игроки, Пушки) и страницы разборов: игра, игрок, пушка.
 const REPO = "Alanvoll/Lasertag";
-const ROOT = "../"; // новый дизайн лежит в /new/, игры берутся из общих games/ и replays/ основного сайта
 // Данные: games/*.json (список в games/index.json), модель — model.js (та же, что на старом сайте).
 
 // ---------- аватары ----------
@@ -255,7 +254,9 @@ function viewHome(S) {
   return `<section class="slide" id="s1"><div class="wrap">${b1}</div><div class="more">листай</div></section>
   <section class="slide" id="s2"><div class="wrap">${b2}</div></section>
   <section class="slide" id="s3"><div class="wrap">${b3}</div></section>
-  <section class="slide" id="s4"><div class="wrap">${b4}</div></section>`;
+  <section class="slide" id="s4"><div class="wrap">${b4}</div></section>
+  <section class="slide" id="itogi"><div class="wrap">${viewItogi(S)}</div></section>
+  <section class="slide" id="duels"><div class="wrap">${viewDuels(S)}</div></section>`;
 }
 let pmin = 3, pmode = "round", psort = "rating";
 function homeInit(S) {
@@ -273,45 +274,89 @@ function homeInit(S) {
   const gmax = Object.fromEntries(gcols.slice(1).map(([k, , f]) => [k, Math.max(1e-9, ...S.guns.map(f).filter(isFinite))]));
   sortable("gtable", gcols, S.guns, (g, key) => `<tr><td class="l"><a class="pl gn" href="#${g.key}">${gunArt(g) ? `<img src="${gunArt(g)}" alt="" loading="lazy">` : "<i></i>"}${esc(g.name)}<small>${genLabel(g)}</small></a></td>${gcols.slice(1).map(([k, , f, show]) => `<td class="num">${k === key && isFinite(f(g)) && k !== "games" && k !== "players" ? `<span class="bar" style="--w:${Math.round(f(g) / gmax[k] * 56)}px"></span>` : ""}${isFinite(f(g)) ? show(f(g)) : "—"}</td>`).join("")}</tr>`, "dealtPG");
   gblkInit(S);
-  // блоки: появление, подсветка меню и точек
-  const main = document.getElementById("main"), navs = [...document.querySelectorAll("#tabs a, #dots a, .logo")];
-  const io = new IntersectionObserver(es => es.forEach(e => { const on = e.intersectionRatio >= .4 || (e.isIntersecting && e.intersectionRect.height >= main.clientHeight * .6);
-    if (on) { const was = e.target.classList.contains("in"); e.target.classList.add("in"); navs.forEach(d => d.classList.toggle("on", d.getAttribute("href") === "#" + e.target.id)); if (!was) countUp(e.target, true); }
-    else if (e.intersectionRatio < .15) e.target.classList.remove("in"); }), { root: main, threshold: [0, .15, .4, .6] });
-  document.querySelectorAll(".slide").forEach(sl => io.observe(sl));
+  itogiInit();
+  duelsInit(S);
 }
 
-// ПК: один жест колеса или тачпада = один блок; на телефоне скролл свободный (см. style.css)
+function currentSlide(main, slides) {
+  const middle = main.scrollTop + main.clientHeight / 2;
+  return slides.findLast(slide => slide.offsetTop <= middle) || slides[0];
+}
+
+function highlightSection(id) {
+  document.querySelectorAll("#tabs a, #dots a, .logo").forEach(link => {
+    const active = link.hash === "#" + id;
+    link.classList.toggle("on", active);
+    if (active) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  });
+}
+
 (() => {
-  const main = document.getElementById("main"), wide = matchMedia("(min-width:981px)");
-  let locked = false, lockAt = 0, quiet = 0, tgt = -1, animEnd = 0, lastW = 0, hopAt = 0;
-  const CHAIN = ["s4", "itogi", "duels"];
-  const scrollable = (t, dy) => { for (let n = t; n && n !== main; n = n.parentElement) { if (n.nodeType !== 1) continue; const oy = getComputedStyle(n).overflowY;
-      if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight + 1) { if (dy > 0 ? n.scrollTop + n.clientHeight < n.scrollHeight - 1 : n.scrollTop > 1) return true; } } return false; };
+  const main = document.getElementById("main");
+  const wide = matchMedia("(min-width:981px)");
+  let frame = 0, shown = null, gestureUntil = 0, lastWheel = -Infinity;
+
+  function updateVisible() {
+    frame = 0;
+    if (!main.classList.contains("snap")) { shown = null; return; }
+    const slides = [...main.querySelectorAll(".slide")];
+    const active = currentSlide(main, slides);
+    if (!active) return;
+    if (active !== shown) { highlightSection(active.id); shown = active; }
+    for (const slide of slides) {
+      const overlap = Math.min(main.scrollTop + main.clientHeight, slide.offsetTop + slide.offsetHeight) - Math.max(main.scrollTop, slide.offsetTop);
+      const visible = overlap >= Math.min(slide.offsetHeight, main.clientHeight) * .15;
+      if (visible && !slide.classList.contains("in")) countUp(slide, true);
+      slide.classList.toggle("in", visible);
+    }
+  }
+  function schedule() { if (!frame) frame = requestAnimationFrame(updateVisible); }
+  main.addEventListener("scroll", schedule, { passive: true });
+  const size = new ResizeObserver(schedule);
+  size.observe(main);
+  size.observe(document.getElementById("app"));
+  main.addEventListener("scrollend", () => {
+    if (!homeShown || !main.classList.contains("snap") || lastRoute !== (location.hash.slice(1) || "s1")) return;
+    updateVisible();
+    if (shown && shown.id !== lastRoute) {
+      history.replaceState(history.state, "", "#" + shown.id);
+      lastRoute = shown.id;
+    }
+  });
   main.addEventListener("wheel", e => {
-    if (!wide.matches || e.ctrlKey || e.defaultPrevented) return;
-    if (!main.classList.contains("snap")) { // «Итоги» и «Дуэли» продолжают ленту: пушки → итоги → дуэли
-      const h = location.hash.slice(1), k = CHAIN.indexOf(h), t0 = lastW; lastW = performance.now(); if (k < 1 || Math.abs(e.deltaX) > Math.abs(e.deltaY) || scrollable(e.target, e.deltaY)) return;
-      const d = Math.sign(e.deltaY), edge = d > 0 ? main.scrollTop + main.clientHeight >= main.scrollHeight - 2 : main.scrollTop <= 1;
-      if (!edge || !CHAIN[k + d] || Math.abs(e.deltaY) < 3) return;
-      e.preventDefault(); if (lastW - t0 < 250 || lastW < hopAt + 900) return; // только новым жестом, уже стоя у края
-      hopAt = lastW; location.hash = "#" + CHAIN[k + d]; return; }
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // боковая прокрутка — ленте игр
-    if (scrollable(e.target, e.deltaY)) return; // таблица со своим скроллом крутится сама
-    const slides = [...main.querySelectorAll(".slide")]; if (!slides.length) return;
-    const top = main.scrollTop, H = main.clientHeight;
-    let i = 0; slides.forEach((sl, k) => { if (sl.offsetTop <= top + H * .5) i = k; }); if (performance.now() < animEnd && tgt >= 0) i = tgt;
-    const cur = slides[i], dir = Math.sign(e.deltaY);
-    // блок выше экрана: сначала докручиваем его до края
-    if (cur.offsetHeight > H + 8 && (dir > 0 ? top + H < cur.offsetTop + cur.offsetHeight - 4 : top > cur.offsetTop + 4)) return;
+    if (!wide.matches || !main.classList.contains("snap") || e.ctrlKey || e.defaultPrevented || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const now = performance.now(), pause = now - lastWheel;
+    lastWheel = now;
+    if (now < gestureUntil) {
+      gestureUntil = Math.max(gestureUntil, now + 180);
+      e.preventDefault();
+      return;
+    }
+    const direction = Math.sign(e.deltaY);
+    for (let n = e.target; n && n !== main; n = n.parentElement) {
+      if (!/^(auto|scroll)$/.test(getComputedStyle(n).overflowY)) continue;
+      if (direction > 0 ? n.scrollTop + n.clientHeight < n.scrollHeight - 1 : n.scrollTop > 1) return;
+    }
+    const slides = [...main.querySelectorAll(".slide")];
+    const slide = currentSlide(main, slides);
+    if (!slide) return;
+    const start = slide.offsetTop, end = start + slide.offsetHeight - main.clientHeight;
+    const edge = direction > 0 ? end : start;
+    const remaining = (edge - main.scrollTop) * direction;
+    if (remaining > 2) {
+      // Длинный раздел можно прочитать до края даже при большом шаге колеса.
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? main.clientHeight : 1;
+      main.scrollTo({ top: main.scrollTop + direction * Math.min(remaining, Math.abs(e.deltaY) * unit), behavior: "instant" });
+      e.preventDefault();
+      return;
+    }
     e.preventDefault();
-    const now = performance.now();
-    // пока идут события (инерция тачпада) — блок не меняем; разблокируем после паузы 200 мс, но не раньше 650 мс
-    if (locked) { clearTimeout(quiet); quiet = setTimeout(() => { locked = false; }, Math.max(200, lockAt + 650 - now)); return; }
-    if (Math.abs(e.deltaY) < 3) return;
-    const nx = slides[i + dir]; if (!nx) { if (dir > 0 && now > hopAt + 900) { hopAt = lastW = now; location.hash = "#" + CHAIN[1]; } return; }
-    locked = true; lockAt = now; clearTimeout(quiet); quiet = setTimeout(() => { locked = false; }, 650);
-    tgt = i + dir; animEnd = now + 700; main.scrollTo({ top: nx.offsetTop, behavior: "smooth" });
+    const next = slides[slides.indexOf(slide) + direction];
+    if (!next || (slide.offsetHeight > main.clientHeight + 2 && pause < 160) || (e.deltaMode === 0 && Math.abs(e.deltaY) < 3)) return;
+    gestureUntil = now + 650;
+    const top = next.offsetTop + (direction < 0 ? Math.max(0, next.offsetHeight - main.clientHeight) : 0);
+    main.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   }, { passive: false });
 })();
 function stripInit(el) {
@@ -574,16 +619,22 @@ function viewGame(S, key) {
   const coefS = (a, b) => b ? r2(a / b) : "∞";
   const dhd = `<div class="drow hd"><span></span><span class="half lft"><button data-sk="gave">попал</button></span><span class="half rgt"><button data-sk="took">получил</button></span><span class="bal"><button data-sk="tot">всего</button></span><span class="bal"><button data-sk="ratio" aria-pressed="true">коэф.</button></span></div>`;
   const drowsHtml = (rows, mx) => rows.map(r => `<div class="drow" data-gave="${r.gave}" data-took="${r.took}" data-tot="${r.gave + r.took}" data-ratio="${r.took ? r.gave / r.took : 1e9 + r.gave}"><span class="nm">${esc(r.o.name)}</span><span class="half lft"><span class="num">${A(r.eg)}${r.gave}</span><i style="--c:${r.cp};--w:${(r.gave / mx * 72).toFixed(1)}%"></i></span><span class="half rgt"><i style="--c:${r.co};--w:${(r.took / mx * 72).toFixed(1)}%"></i><span class="num">${A(r.et)}${r.took}</span></span><span class="bal">${r.gave + r.took}</span><span class="bal">${coefS(r.gave, r.took)}</span></div>`).join("");
-  const byRatio = rows => rows.sort((a, b) => b.gave / (b.took || .5) - a.gave / (a.took || .5));
-  const otherTeam = t => teamIds.find(z => z !== t) ?? t;
+  const byRatio = rows => rows.sort((a, b) => {
+    const score = r => r.took ? r.gave / r.took : Infinity;
+    return score(b) - score(a) || b.gave - a.gave;
+  });
+  const duelColor = (a, v) => {
+    const teams = a.teams.filter(t => valT(a, v, t) > 0);
+    return teams.length === 1 ? TEAMS[teams[0]].c : "currentColor";
+  };
   const duels = [...P].sort((a, b) => b.ratio - a.ratio).map(p => {
-    let body;
-    if (!p.swap) body = dhd + drowsHtml(byRatio(p.foes.map(o => ({ o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p), cp: tc(p.teams[0]), co: tc(o.teams[0]) }))), maxPair);
-    else body = p.teams.map(t => { const u = otherTeam(t);
-      const rows = byRatio(P.filter(o => o !== p).map(o => ({ o, gave: valT(p, o, t), took: valT(o, p, u), cp: tc(t), co: tc(u) })).filter(r => r.gave || r.took));
-      const gs = sum(rows, r => r.gave), ks = sum(rows, r => r.took);
-      return `<div class="dpart"><div class="dpart-h"><span class="dot" style="--c:${tc(t)}"></span><b>${when(p, t)}</b><span class="dpart-s num">${gs} : ${ks} · ${coefS(gs, ks)}</span></div>${dhd}${drowsHtml(rows, maxPair)}</div>`; }).join("");
-    return panel("dcard", `<div class="dhead"><div><div class="n">${who(p)}</div><div class="s">попал ${A(p.e.dealt)}${p.dealt} · получил ${A(p.e.recv)}${p.recv}</div></div><div class="ratio num">${A(p.e.ratio)}${r2(p.ratio)}<small>попал / получил</small></div></div><div class="drows" data-sortable>${body}</div>`);
+    const rows = p.foes.map(o => ({
+      o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
+      cp: duelColor(p, o), co: duelColor(o, p)
+    }));
+    const body = dhd + drowsHtml(byRatio(rows), maxPair);
+    const teamHistory = p.swap ? '<div class="duel-team-history">' + p.teams.map(t => dot(t) + ' ' + TEAMS[t].name + ' · ' + when(p, t)).join(' / ') + '</div>' : '';
+    return panel("dcard", `<div class="dhead"><div><div class="n">${who(p)}</div><div class="s">попал ${A(p.e.dealt)}${p.dealt} · получил ${A(p.e.recv)}${p.recv}</div>${teamHistory}</div><div class="ratio num">${A(p.e.ratio)}${r2(p.ratio)}<small>попал / получил</small></div></div><div class="drows" data-sortable>${body}</div>`);
   }).join("");
   // кто в кого
   const maxT = Math.max(1, ...g.hits.map(h => h[3]));
@@ -603,14 +654,13 @@ function viewGame(S, key) {
     <tbody>${att.map(a => `<tr><td class="l">${who(a)}${a.swap ? `<small>${when(a, t)}</small>` : ""}</td>${vic.map(v => { if (a === v) return `<td class="tot">—</td>`; const n = valT(a, v, t), s = n / maxT, e = estH(a, v);
       return `<td class="cell${s > .55 ? " hi" : ""}${e ? " est" : ""}" style="--a:${Math.round(6 + s * 84)}%">${A(e)}${n}</td>`; }).join("")}<td class="tot">${sum(vic, v => valT(a, v, t))}</td></tr>`).join("")}</tbody></table></div>`);
   }).join("");
-  const replay = DATA.replays.includes(g.date) ? `<a class="lnk mono" href="../replay.html#${esc(g.date)}" style="color:var(--ink)">повтор боя <span class="tag">бета</span></a>` : "";
   const d = dDay(g.date);
   return `<div class="page">
   ${panel("phero", `<div class="bgimg" style="--img:url(${placeArt(g.location, g.date)})"></div><div><div class="eyebrow">${esc(g.location || "игра")} · ${d.day} ${d.monFull} ${d.y}${g.title ? " · " + esc(g.title) : ""}</div><h1>${d.day} ${d.monFull}</h1>
     <div class="facts"><div class="fact"><span class="v">${P.length}</span><span class="k">игроков</span></div>${m.winners.length ? `<div class="fact"><span class="v">${m.winners.length}</span><span class="k">раундов</span></div>` : ""}<div class="fact"><span class="v">${fmt(sum(P, p => p.dealt))}</span><span class="k">попаданий</span></div><div class="fact"><span class="v">${fmt(sum(P, p => p.deaths))}</span><span class="k">смертей</span></div><div class="fact"><span class="v">${pct(div(sum(P, p => p.dealt), sum(P, p => p.shots)))}</span><span class="k">точность</span></div></div>
-    ${replay ? `<div style="margin-top:14px">${replay}</div>` : ""}</div>
+    </div>
     <div class="fig"><img src="${figure(m.mvp.name)}" alt=""></div>`)}
-  <div class="board">${board[0]}<div class="bigscore">${scoreHtml(G, "sc")}<div class="mono">${G.kind === "раунды" ? "счёт по раундам" : "счёт по попаданиям"}</div><div class="mono">попадания <b>${ru(G.teams[0].hits)}</b> : <b>${ru(G.teams[1].hits)}</b></div></div>${board[1]}</div>
+  <div class="board">${board[0]}<div class="bigscore">${scoreHtml(G, "sc")}<div class="mono">${G.kind === "раунды" ? "счёт по раундам" : "счёт по попаданиям"}</div><div class="mono">попадания <b>${ru(G.teams[0].hits)}</b> : <b>${ru(G.teams[1].hits)}</b></div></div>${board[1]}</div>${g.teamEstimateNote ? `<p class="note team-estimate">${esc(g.teamEstimateNote)}</p>` : ""}
   ${m.winners.length ? panel("rlog", `<span class="mono" style="margin-right:4px">раунды</span>${roundsStrip(G, true)}<span class="note" style="margin:0">раунд проигрывает команда, все игроки которой погибли${g.rounds.exact ? "" : "; часть раундов определена приблизительно"}</span>`, "div", `style="padding:10px 16px;border-top:1px solid var(--line)"`) : ""}
   ${swapNote || (g.notes || []).length ? `<details class="notes"><summary class="mono">примечания к игре · ${(g.notes || []).length + (swapNote ? 1 : 0)}</summary>${swapNote}${(g.notes || []).map(n => `<p class="note">${esc(n)}</p>`).join("")}</details>` : ""}
   ${ptabs([["players", "Игроки"], ["duels", "Дуэли"], ["matrix", "Кто в кого"], ["awards", `Награды${awards.length ? ` · ${awards.length}` : ""}`]])}
@@ -728,22 +778,21 @@ function gunInit(S, key) {
 const app = document.getElementById("app");
 let SEASON = null, homeShown = false;
 function crumb(html) { const el = document.getElementById("crumb"); el.innerHTML = html; }
-const RANK = h => /^s[1-4]$/.test(h) || h === "home" ? 0 : h === "games" || h === "itogi" || h === "duels" ? 1 : 2;
+const RANK = h => isHomeH(h) ? 0 : h === "games" ? 1 : 2;
 let lastRoute = null;
 // «назад» ведёт туда, откуда пришли: стек пройденных экранов с позицией прокрутки и открытой вкладкой
 const NAV = []; let restore = null;
-const isHomeH = h => /^s[1-4]$/.test(h) || h === "home";
+const isHomeH = h => /^s[1-4]$/.test(h) || h === "home" || h === "itogi" || h === "duels";
 function hereState(prev) {
   const main = document.getElementById("main"); let h = prev;
-  if (isHomeH(prev)) { const mid = main.scrollTop + main.clientHeight / 2; const sl = [...document.querySelectorAll(".slide")].filter(x => x.offsetTop <= mid).pop(); if (sl) h = sl.id; }
-  const tab = document.querySelector(".ptabs a.on");
+  const section = isHomeH(prev) ? currentSlide(main, [...main.querySelectorAll(".slide")]) : null;
+  if (section) h = section.id;
+  const tab = (section || main).querySelector(".ptabs a.on");
   return { h, y: main.scrollTop, tab: tab ? tab.dataset.tab : null };
 }
 function navLabel(S, h) {
-  if (isHomeH(h)) return { s1: "Главная", s2: "Игры", s3: "Игроки", s4: "Пушки", home: "Главная" }[h];
+  if (isHomeH(h)) return { s1: "Главная", s2: "Игры", s3: "Игроки", s4: "Пушки", home: "Главная", itogi: "Итоги", duels: "Дуэли" }[h];
   if (h === "games") return "Все игры";
-  if (h === "itogi") return "Итоги";
-  if (h === "duels") return "Дуэли";
   if (h.startsWith("game-")) { const x = allGames().find(z => z.key === h); if (x) { const d = dDay(x.g.date); return `Игра ${d.day} ${d.monFull}`; } }
   const r = S.rows.find(z => z.key === h) || S.guns.find(z => z.key === h); return r ? r.name : "Назад";
 }
@@ -764,22 +813,25 @@ function render() {
 }
 function draw(h) {
   const S = SEASON || (SEASON = season()), main = document.getElementById("main");
-  const isHome = /^s[1-4]$/.test(h) || h === "home";
+  const isHome = isHomeH(h);
   document.body.classList.toggle("detail", !isHome);
   document.getElementById("dots").hidden = !isHome;
   if (isHome) {
     const fresh = !homeShown;
     if (fresh) { app.innerHTML = viewHome(S); homeInit(S); homeShown = true; main.classList.add("snap"); }
     crumb("");
-    const target = document.getElementById(h === "home" ? "s1" : h); if (target) target.scrollIntoView({ behavior: fresh ? "instant" : "smooth" });
-    if (restore && fresh) main.scrollTo({ top: restore.y, behavior: "instant" });
+    const target = document.getElementById(h === "home" ? "s1" : h);
+    if (target) {
+      if (fresh && restore?.tab) target.querySelector(`[data-tab="${restore.tab}"]`)?.click();
+      const top = fresh && restore ? restore.y : target.offsetTop;
+      main.scrollTo({ top, behavior: fresh || matchMedia("(prefers-reduced-motion:reduce)").matches ? "instant" : "smooth" });
+      highlightSection(target.id);
+    }
     return;
   }
   homeShown = false; main.classList.remove("snap");
   let html, after = () => {}, back = "#s1", label = "";
   if (h === "games") { html = viewGames(S); after = gamesInit; back = "#s2"; label = "Игры"; }
-  else if (h === "itogi") { html = viewItogi(S); after = itogiInit; back = "#itogi"; label = ""; }
-  else if (h === "duels") { html = viewDuels(S); after = () => duelsInit(S); back = "#duels"; label = ""; }
   else if (h.startsWith("game-")) { html = viewGame(S, h); after = () => gameInit(S, h); back = "#s2"; label = "Игры"; }
   else if (/^p\d+$/.test(h)) { html = viewPlayer(S, h); after = () => playerInit(S, h); back = "#s3"; label = "Игроки"; }
   else if (/^gun\d+$/.test(h)) { html = viewGun(S, h); after = () => gunInit(S, h); back = "#s4"; label = "Пушки"; }
@@ -788,7 +840,7 @@ function draw(h) {
   if (restore) { if (restore.tab) { const t = document.querySelector(`.ptabs a[data-tab="${restore.tab}"]`); if (t) t.click(); } const y = restore.y; main.scrollTo({ top: y, behavior: "instant" }); requestAnimationFrame(() => main.scrollTo({ top: y, behavior: "instant" })); }
   const from = NAV[NAV.length - 1];
   crumb(from ? `<a href="#${from.h}" data-back>← ${esc(navLabel(S, from.h))}</a>` : `<a href="${label ? back : "#s1"}">← ${label || "Главная"}</a>`);
-  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === back));
+  highlightSection(back.slice(1));
   countUp();
 }
 function countUp(root = app, again = false) {
@@ -812,15 +864,6 @@ document.addEventListener("click", e => { const a = e.target.closest("a[data-bac
   history.back(); setTimeout(() => { if (location.hash === was) location.hash = want; }, 350); });
 addEventListener("hashchange", render);
 
-// ---------- загрузка ----------
-async function loadGames() {
-  const bust = "?v=" + Date.now();
-  let list = [];
-  try { const r = await fetch(ROOT + "games/index.json" + bust, { cache: "no-store" }); if (r.ok) list = (await r.json()).map(x => typeof x === "string" ? { file: x } : x).map(x => ({ file: x.file, url: ROOT + "games/" + x.file + (x.v ? "?v=" + x.v : "") })); } catch (e) {}
-  const games = await Promise.all(list.map(async x => { try { const r = await fetch(x.url); if (!r.ok) return null; const g = await r.json(); return g && Array.isArray(g.players) ? { ...g, file: x.file } : null; } catch (e) { return null; } }));
-  try { const r = await fetch(ROOT + "replays/index.json" + bust, { cache: "no-store" }); if (r.ok) DATA.replays = await r.json(); } catch (e) {}
-  DATA.games = games.filter(Boolean).sort((a, b) => (a.date || "").localeCompare(b.date || "") || a.file.localeCompare(b.file));
-}
 // интро и тактический фон: линза за курсором, сетка точек, волна по клику
 (() => {
   const root = document.documentElement; root.classList.add("intro");
@@ -885,7 +928,7 @@ async function loadGames() {
     if (mouse) { ctx.strokeStyle = "rgba(226,220,246,.04)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); ctx.stroke(); }
   };
   if (!still) requestAnimationFrame(frame); else { ctx.drawImage(base, 0, 0, W, H); }
-  document.querySelectorAll('a[href^="#s"]').forEach(d => d.addEventListener("click", e => { if (location.hash === d.getAttribute("href")) { e.preventDefault(); render(); } }));
+  document.querySelectorAll("#tabs a, #dots a, .logo").forEach(d => d.addEventListener("click", e => { if (location.hash === d.hash) { e.preventDefault(); render(); } }));
 })();
 app.innerHTML = `<div class="empty">Загружаю игры…</div>`;
 loadGames().then(() => { render(); countUp(); }, e => { app.innerHTML = `<div class="empty">Не получилось загрузить игры: ${esc(e.message)}</div>`; });
