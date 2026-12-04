@@ -696,6 +696,28 @@ function viewPlayer(S, key) {
   </div></section>${footer()}`;
 }
 
+const MIN_MATCH_DUEL_HITS = 10;
+
+function matchFeuds(duels) {
+  const eligible = duels.filter(d => d.gave + d.took >= MIN_MATCH_DUEL_HITS);
+  function extreme(direction) {
+    const winners = [];
+    for (const duel of eligible) {
+      const best = winners[0];
+      if (best) {
+        // Сравнение дробей работает и при нуле ответных попаданий.
+        const ratioOrder = duel.gave * best.took - best.gave * duel.took;
+        const order = direction * ratioOrder || (duel.gave + duel.took) - (best.gave + best.took);
+        if (order < 0) continue;
+        if (order > 0) winners.length = 0;
+      }
+      winners.push(duel);
+    }
+    return winners;
+  }
+  return { targets: extreme(1), nightmares: extreme(-1) };
+}
+
 function viewGame(S, key) {
   const x = allGames().find(z => z.key === key);
   if (!x) return viewSeason(S);
@@ -779,13 +801,13 @@ function viewGame(S, key) {
       return `<div class="frow" style="--c:${TEAMS[p.teams[p.teams.length - 1]].c}">${who(p)}<span class="ftrack"><i class="ex" style="width:${(p.fragEx / ftop * 100).toFixed(1)}%"></i><i class="es" style="width:${(p.fragEs / ftop * 100).toFixed(1)}%"></i></span>
       <span class="ftot">${est ? "~" : ""}${Math.round(tot)}<small>${!est ? "все точные" : p.fragEx ? `${p.fragEx} точно + ~${Math.round(p.fragEs)}` : "оценка"}</small></span></div>`; }).join("")}</div>`;
   // личные счёты
-  const tops = (list, f) => { const mx = Math.max(...list.map(f)); return { n: mx, w: list.filter(z => f(z) === mx) }; };
   const feuds = [...P].sort((a, b) => a.teams[0] - b.teams[0] || b.dealt - a.dealt).map(p => {
-    if (!p.foes.length) return "";
-    const tg = tops(p.foes, v => val(p, v)), nm = tops(p.foes, a => val(a, p));
-    const mutual = o => { const ot = tops(o.foes, v => val(o, v)); return ot.w.includes(p); };
-    return `<tr><th class="l">${who(p)}</th><td class="l">${tg.w.map(o => `${who(o)}${mutual(o) ? ' <span class="muted">(взаимно)</span>' : ""}`).join(" ")} <span class="muted num">${A(tg.w.some(o => estH(p, o)))}${plural(tg.n, HIT)}</span></td>
-      <td class="l">${nm.w.map(who).join(" ")} <span class="muted num">${A(nm.w.some(o => estH(o, p)))}${plural(nm.n, HIT)}</span></td></tr>`;
+    const { targets, nightmares } = matchFeuds(p.foes.map(o => ({ opponent: o, gave: val(p, o), took: val(o, p) })));
+    const cell = winners => winners.map(({ opponent, gave, took }) => {
+      const approx = A(estH(p, opponent) || estH(opponent, p));
+      return `${who(opponent)} <span class="muted num">${approx}${r2(gave / took)} (${gave}:${took})</span>`;
+    }).join(", ") || "—";
+    return `<tr><th class="l">${who(p)}</th><td class="l">${cell(targets)}</td><td class="l">${cell(nightmares)}</td></tr>`;
   }).join("");
   const awards = (g.awards || []).filter(a => a && a[0]);
   return `${header("games")}
@@ -799,7 +821,7 @@ function viewGame(S, key) {
   <section><h2>Дуэли</h2><div class="duels">${duels}</div><p class="note">Заголовки столбцов в карточке сортируют её список. Слева — сколько раз игрок попал в соперника, справа — сколько раз соперник попал в него. «Всего» — сумма, то есть как часто эти двое сходились в бою.</p></section>
   <section><h2>Кто в кого</h2><div class="grids">${grids}</div><p class="note">Строка — кто стрелял, столбец — в кого попал.${P.some(p => p.e.recv && p.est.size) ? " Курсивом и «≈» — оценка: тагер не считан, попадания по нему поделены между стрелявшими по тому, как каждый попадал в остальных соперников и как тот попадал в него." : ""}</p></section>
   <section><h2>Фраги</h2>${frags}<p class="note">Фраг засчитан тому, кто попал последним перед смертью. Тагеры 7-го поколения не пишут журнал, их смерти поделены между стрелявшими пропорционально попаданиям с поправкой на то, как часто стрелок добивал.</p></section>
-  <section><h2>Личные счёты</h2><div class="scroll"><table><thead><tr><th class="l">Игрок</th><th class="l">Груша для битья</th><th class="l">Личный кошмар</th></tr></thead><tbody>${feuds}</tbody></table></div></section>
+  <section><h2>Личные счёты</h2><p class="note">«Груша для битья» — соперник с лучшим коэффициентом игрока, «Личный кошмар» — с худшим. Коэффициент = попал / получил. Учитываются дуэли от ${MIN_MATCH_DUEL_HITS} попаданий на двоих. При равном коэффициенте выбирается дуэль с большим числом попаданий.</p><div class="scroll"><table><thead><tr><th class="l">Игрок</th><th class="l">Груша для битья</th><th class="l">Личный кошмар</th></tr></thead><tbody>${feuds}</tbody></table></div></section>
   ${state.canEdit ? `<section class="admin"><h3>Управление игрой</h3><div class="row"><a class="btn" href="#edit-${x.key}">Изменить имена, дату и ачивки</a></div><p class="note">Файл игры: <code>games/${esc(g.file)}</code>.</p></section>` : ""}
   ${footer()}`;
 }
