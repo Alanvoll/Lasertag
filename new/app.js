@@ -55,7 +55,7 @@ function gameCard(m) {
   const win = [...teams].sort((a, b) => b.score - a.score)[0].t;
   return { m, key: gameKey(m.g), date: m.g.date, loc: m.g.location || "", kind: sc.kind, teams, win, rounds: m.winners.length, players: m.P.length, hits: sum(teams, t => t.hits), top: m.mvp.name, awards: m.g.awards || [], winners: m.winners, swaps: m.swaps };
 }
-const roundsStrip = (g, big = false) => `<span class="rounds${big ? " big" : ""}">${g.winners.map((w, i) => (g.swaps.includes(i) ? `<i class="sw"></i>` : "") + (w == null ? `<i class="none">${big ? i + 1 : ""}</i>` : `<i style="--c:${tc(w)}" title="Раунд ${i + 1}">${big ? i + 1 : ""}</i>`)).join("")}</span>`;
+const roundsStrip = (g, big = false) => `<span class="rounds${big ? " big" : ""}">${g.winners.map((w, i) => (g.swaps.includes(i) ? `<i class="sw"></i>` : "") + (w == null ? `<i class="none" title="Раунд ${i + 1}: ${g.m.g.rounds?.draws?.includes(i + 1) ? "ничья" : "не определён"}">${big ? i + 1 : ""}${big && g.m.g.rounds?.draws?.includes(i + 1) ? " =" : ""}</i>` : `<i style="--c:${tc(w)}" title="Раунд ${i + 1}">${big ? i + 1 : ""}</i>`)).join("")}</span>`;
 // попадания команд рядом со счётом: счёт по раундам часто перекошен сильнее, чем сама перестрелка
 const teamHits = g => g.kind === "попадания" ? "" : `<small class="th num"><span><b style="color:${tc(g.teams[0].t)}">${ru(g.teams[0].hits)}</b></span><i>${ic("hit", "попаданий")}</i><b style="color:${tc(g.teams[1].t)}">${ru(g.teams[1].hits)}</b></small>`;
 // счёт всегда двузначный, как на табло: у однозначного впереди приглушённый ноль
@@ -168,7 +168,7 @@ function gameBig(S, G) {
       : `<div class="gk" style="--c0:${c0};--c1:${c1}"><div class="gk-h">${head}<div class="mono gb-meta">${vsHtml(G)}${G.kind === "попадания" ? " · счёт по попаданиям" : ""}</div></div>${side(0, "")}${rows}${side(1, " r")}</div>${rounds}`;
   } else if (v === "i") { // «Ход игры»: протокол по раундам — у победителя раунда закрашена клетка с его новым счётом
     const W = G.winners, T = G.teams.map(t => t.t), c = [0, 0], cells = [[], []], ax = [];
-    W.forEach((w, n) => { const sw = G.swaps.includes(n) ? " sw" : ""; ax.push(`<i class="${sw}">${n + 1}</i>`); const k = T.indexOf(w); if (k >= 0) c[k]++;
+    W.forEach((w, n) => { const sw = G.swaps.includes(n) ? " sw" : ""; ax.push(`<i class="${sw}"${G.m.g.rounds?.draws?.includes(n + 1) ? ' title="Ничья"' : ""}>${n + 1}${G.m.g.rounds?.draws?.includes(n + 1) ? " =" : ""}</i>`); const k = T.indexOf(w); if (k >= 0) c[k]++;
       [0, 1].forEach(x => cells[x].push(`<i class="${x === k ? "on" : ""}${sw}">${x === k ? c[x] : ""}</i>`)); });
     body = `<div class="gi2"><div class="gi2-t"><div class="gi2-h">${head}${meta}</div>${score}<div class="gi2-mv">${duo.map(chip).join("")}</div></div>
       <div class="gi2-s" style="--n:${W.length}"><div class="mono">ход игры · счёт после каждого раунда</div><div class="gi2-g"><div class="ax">${ax.join("")}</div><div class="rw" style="--c:${c0}">${cells[0].join("")}</div><div class="rw" style="--c:${c1}">${cells[1].join("")}</div></div></div></div>
@@ -654,6 +654,7 @@ function viewGame(S, key) {
     <tbody>${att.map(a => `<tr><td class="l">${who(a)}${a.swap ? `<small>${when(a, t)}</small>` : ""}</td>${vic.map(v => { if (a === v) return `<td class="tot">—</td>`; const n = valT(a, v, t), s = n / maxT, e = estH(a, v);
       return `<td class="cell${s > .55 ? " hi" : ""}${e ? " est" : ""}" style="--a:${Math.round(6 + s * 84)}%">${A(e)}${n}</td>`; }).join("")}<td class="tot">${sum(vic, v => valT(a, v, t))}</td></tr>`).join("")}</tbody></table></div>`);
   }).join("");
+  const taggers = taggerComparison(g.players);
   const d = dDay(g.date);
   return `<div class="page">
   ${panel("phero", `<div class="bgimg" style="--img:url(${placeArt(g.location, g.date)})"></div><div><div class="eyebrow">${esc(g.location || "игра")} · ${d.day} ${d.monFull} ${d.y}${g.title ? " · " + esc(g.title) : ""}</div><h1>${d.day} ${d.monFull}</h1>
@@ -664,7 +665,7 @@ function viewGame(S, key) {
   ${m.winners.length ? panel("rlog", `<span class="mono" style="margin-right:4px">раунды</span>${roundsStrip(G, true)}<span class="note" style="margin:0">раунд проигрывает команда, все игроки которой погибли${g.rounds.exact ? "" : "; часть раундов определена приблизительно"}</span>`, "div", `style="padding:10px 16px;border-top:1px solid var(--line)"`) : ""}
   ${swapNote || (g.notes || []).length ? `<details class="notes"><summary class="mono">примечания к игре · ${(g.notes || []).length + (swapNote ? 1 : 0)}</summary>${swapNote}${(g.notes || []).map(n => `<p class="note">${esc(n)}</p>`).join("")}</details>` : ""}
   ${ptabs([["players", "Игроки"], ["duels", "Дуэли"], ["matrix", "Кто в кого"], ["awards", `Награды${awards.length ? ` · ${awards.length}` : ""}`]])}
-  ${pane("players", `<div class="sect"><div class="seg" data-gmode><button data-gmode="tot" aria-pressed="true">Всего</button><button data-gmode="rnd">За раунд</button></div>${panel("tbl", `<div class="sc" style="--h:none"><table id="gameTable" class="sticky1"></table></div><div class="ft">Полоска в колонке сортировки окрашена цветом команды.</div>`)}</div>`)}
+  ${pane("players", `<div class="sect"><div class="seg" data-gmode><button data-gmode="tot" aria-pressed="true">Всего</button><button data-gmode="rnd">За раунд</button></div>${panel("tbl", `<div class="sc" style="--h:none"><table id="gameTable" class="sticky1"></table></div><div class="ft">Полоска в колонке сортировки окрашена цветом команды.</div>`)}${taggers ? `<h2>Смена тагеров</h2>${panel("tbl", taggers)}` : ""}</div>`)}
   ${pane("duels", `${dT}<div class="duels" style="margin-top:16px">${duels}</div><p class="note">Слева — сколько раз игрок попал в соперника, справа — сколько раз соперник попал в него. Заголовки в карточке сортируют список.</p>`)}
   ${pane("matrix", `<div class="grids">${grids}</div><p class="note">Строка — кто стрелял, столбец — в кого попал. Курсивом и «≈» — оценка: тагер не считан, попадания по нему поделены между стрелявшими.</p>`)}
   ${pane("awards", `<div class="sect">${awards.length ? `<h2>Ачивки</h2><div class="awards">${awards.map(([t, names, stat, txt]) => { const n = String(names || "").split(",")[0].trim(); return panel("award", `<img src="${portrait(n)}" alt=""><div><div class="k">${esc(t)}</div><div class="n">${String(names || "").split(",").map(s => s.trim()).filter(Boolean).map(s => pLink(s, S)).join(", ")}</div><div class="s">${esc(stat)}</div></div><div class="x">${esc(txt)}</div>`); }).join("")}</div>` : ""}

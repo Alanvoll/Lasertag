@@ -749,7 +749,7 @@ function viewGame(S, key) {
   if (m.winners.length) {
     const cnt = t => m.winners.filter(w => w === t).length;
     roundsHtml = `<section><h2>Раунды</h2><div class="strip">${m.winners.map((w, i) => (m.swaps.includes(i) ? '<span class="sw" title="Смена составов"></span>' : "") +
-      (w === null ? `<i class="unk" title="Раунд ${i + 1}: не определить">${i + 1}</i>` : `<i style="--c:${TEAMS[w].c}" title="Раунд ${i + 1}: ${TEAMS[w].name}">${i + 1}</i>`)).join("")}</div>
+      (w === null ? `<i class="unk" title="Раунд ${i + 1}: ${g.rounds.draws?.includes(i + 1) ? "ничья" : "не определить"}">${i + 1}${g.rounds.draws?.includes(i + 1) ? " =" : ""}</i>` : `<i style="--c:${TEAMS[w].c}" title="Раунд ${i + 1}: ${TEAMS[w].name}">${i + 1}</i>`)).join("")}</div>
       <p class="note">${plural(m.winners.length, ["раунд", "раунда", "раундов"])}, счёт ${teamIds.map(t => `${TEAMS[t].name.toLowerCase()} ${cnt(t)}`).join(" : ")}. Раунды найдены по командам возрождения с пульта. Раунд проигрывает команда, все игроки которой погибли${g.rounds.exact ? "" : "; часть тагеров без журнала, поэтому победитель некоторых раундов определён по выжившим и может быть неточным"}.</p></section>`;
   }
   // номинации игры
@@ -810,12 +810,14 @@ function viewGame(S, key) {
     return `<tr><th class="l">${who(p)}</th><td class="l">${cell(targets)}</td><td class="l">${cell(nightmares)}</td></tr>`;
   }).join("");
   const awards = (g.awards || []).filter(a => a && a[0]);
+  const taggers = taggerComparison(g.players);
   return `${header("games")}
   <section><span class="eyebrow">${dateRu(g.date)}${g.location ? " · " + esc(g.location) : ""}</span><h1>${esc(g.title || "Игра " + dateShort(g.date))}</h1>
 </section>
   <section><div class="board">${board}</div></section>${g.teamEstimateNote ? `<p class="note team-estimate">${esc(g.teamEstimateNote)}</p>` : ""}
   ${roundsHtml}
   <section><div class="head"><h2>Игроки</h2><div class="seg" role="group" aria-label="Режим таблицы"><button data-gmode="tot">Всего</button><button data-gmode="rnd">За раунд</button></div></div><div class="scroll"><table id="gameTable"></table></div></section>
+  ${taggers ? `<section><h2>Смена тагеров</h2>${taggers}</section>` : ""}
   <section><h2>Номинации</h2><div class="noms">${nomTiles(nomRows, who, extraNom, NOMS)}</div></section>
   ${awards.length ? `<section><h2>Ачивки</h2><div class="awards">${awards.map(([t, names, stat, txt]) => `<div class="award"><span class="nt">${esc(t)}</span><span class="row">${String(names || "").split(",").map(n => n.trim()).filter(Boolean).map(n => { const p = P.find(z => z.name === n); return p ? who(p) : esc(n); }).join(" ")}</span><span class="stat">${esc(stat)}</span><span class="txt">${esc(txt)}</span></div>`).join("")}</div></section>` : ""}
   <section><h2>Дуэли</h2><div class="duels">${duels}</div><p class="note">Заголовки столбцов в карточке сортируют её список. Слева — сколько раз игрок попал в соперника, справа — сколько раз соперник попал в него. «Всего» — сумма, то есть как часто эти двое сходились в бою.</p></section>
