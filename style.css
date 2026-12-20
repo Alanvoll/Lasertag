@@ -8,6 +8,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box }
+html { scrollbar-gutter: stable }
 html, body { background: var(--bg) }
 body { color: var(--fg); font: 15px/1.5 var(--body); margin: 0; padding-inline: 16px }
 #app { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 44px; padding-block: 20px 64px }
@@ -111,7 +112,7 @@ thead th[aria-sort="ascending"] button::after { content: " ↑"; color: var(--go
 .nom .sub { font-size: 12px; color: var(--muted) }
 
 /* дуэли */
-.duels { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px }
+.duels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px }
 .duel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0 }
 .duel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px }
 .duel-sum { display: block; color: var(--muted); font-size: 12px; margin-top: 2px }
@@ -133,7 +134,7 @@ thead th[aria-sort="ascending"] button::after { content: " ↑"; color: var(--go
 .drow.hd .bal { font: 400 10px var(--body) }
 
 /* матрица */
-.grids { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px }
+.grids { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 16px }
 .grids > div { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
 .cap { display: flex; align-items: center; gap: 8px; font-weight: 600 }
 .mx th, .mx td { text-align: center; padding: 0; border: 2px solid var(--panel) }
@@ -259,9 +260,16 @@ thead tr.grp th.gsep { text-align: left }
 :root .eyebrow, :root thead th, :root .fact .k, :root .nom .lab, :root .kv dt { font-family: var(--mono); font-weight: 600; letter-spacing: .16em; text-transform: uppercase }
 :root .top { border-bottom: 1px solid var(--line); padding-bottom: 14px }
 :root .logo { font-size: 20px; letter-spacing: .02em }
-:root .logo i { width: 26px; height: 18px; border-radius: 2px; background: var(--acc-grad); clip-path: polygon(0 0, 100% 0, 100% 70%, 70% 100%, 0 100%); box-shadow: none }
+:root .logo i { width: 26px; height: 18px; border-radius: 2px; background: #fff; clip-path: polygon(0 0, 100% 0, 100% 70%, 70% 100%, 0 100%); box-shadow: none }
 :root .tab { font: 600 13px var(--mono); letter-spacing: .16em; text-transform: uppercase; border-radius: 0; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px }
 :root .tab[aria-current="page"] { background: none; color: #fff; border-bottom-color: var(--gold) }
+@media (max-width: 440px) {
+  .tabs { width: 100%; justify-content: space-between; gap: 2px }
+  :root .tab { padding-inline: 5px; letter-spacing: .08em }
+}
+@media (max-width: 360px) {
+  :root .tab { padding-inline: 3px; font-size: 12px; letter-spacing: .04em }
+}
 :root .hero { position: relative; overflow: hidden; isolation: isolate; border: 0; border-radius: 0; padding: clamp(26px, 5vw, 56px) clamp(22px, 4vw, 48px) 0; gap: 22px;
   background: linear-gradient(110deg, rgba(10,10,18,.35), transparent 55%), var(--acc-grad) }
 :root .hero::before { content: "ЛАЗЕРТАГ ЛАЗЕРТАГ ЛАЗЕРТАГ ЛАЗЕРТАГ"; position: absolute; z-index: -1; inset: -10% -5%; font: 800 clamp(90px, 16vw, 220px)/.85 "Rubik", sans-serif; color: transparent;
@@ -269,6 +277,12 @@ thead tr.grp th.gsep { text-align: left }
 @keyframes drift { to { transform: translateX(-30%) } }
 :root .hero::after { content: ""; position: absolute; z-index: -1; right: 0; top: 0; bottom: 0; width: 38%; background: repeating-linear-gradient(-60deg, rgba(0,0,0,.18) 0 2px, transparent 2px 10px); -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000) }
 :root .hero .eyebrow { align-self: flex-start; color: #fff; background: #0c0d13; padding: 6px 12px; font-size: 11px }
+:root .duels-preview { padding-bottom: clamp(26px, 5vw, 56px) }
+:root .duels-preview h1 { max-width: 8ch; font-size: clamp(32px, 10.5vw, 104px); line-height: 1.05 }
+:root .duels-preview::before {
+  content: "VS" / ""; inset: 0 7% 0 auto; display: grid; align-items: center;
+  font-size: min(19vw, 280px); font-style: italic; letter-spacing: -.06em; animation: none;
+}
 :root .facts { margin-inline: calc(-1 * clamp(22px, 4vw, 48px)); padding: 20px clamp(22px, 4vw, 48px); background: #0f1019; border-bottom: 5px solid var(--gold); gap: 18px }
 :root .fact .v { font: 700 clamp(30px, 4.8vw, 52px)/1 var(--display); letter-spacing: -.02em }
 :root .fact .k { font-size: 11px; color: var(--gold) }
@@ -310,7 +324,6 @@ thead tr.grp th.gsep { text-align: left }
 :root .gcard:hover { box-shadow: 0 0 0 1px #fff, 0 22px 40px -22px rgba(255,255,255,.4) }
 :root tbody tr:hover { background: rgba(255,255,255,.05) }
 :root .nom .lab { color: #0c0d13 }
-:root .logo i { background: #fff }
 :root .fx-rails { filter: grayscale(1) brightness(1.6) }
 
 /* ---------- графики прогресса игрока ---------- */
@@ -375,37 +388,6 @@ thead tr.grp th.gsep { text-align: left }
 .grounds { display: flex; align-items: baseline; gap: 6px; font: 600 15px var(--mono); margin-top: -4px }
 .grounds .muted { font: 600 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; margin-right: 4px }
 
-h1 .tag, h2 .tag, .tab .tag { font: 600 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; background: var(--gold); color: var(--on-acc, #0e0e10); padding: 3px 7px; vertical-align: 4px; margin-left: 6px }
-
-/* попадания на смерть: лента карточек под телефон, без цветов команд (игроки меняют команды) */
-.pd { max-width: 560px; width: 100%; margin-inline: auto }
-.pdseg { display: grid; grid-template-columns: 1fr 1fr }
-.pdseg button { text-align: center; padding: 10px 6px }
-.pdavg { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 14px; color: var(--muted) }
-.pdavg b { font-size: 20px; color: var(--fg); font-weight: 600 }
-.pdlist { display: flex; flex-direction: column; gap: 8px }
-.pdcard { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center }
-.pdnm { font-weight: 600; font-size: 16px; min-width: 0 }
-.pdnm small { font: 400 12px var(--body); color: var(--muted); margin-left: 6px }
-.pdbig { font-size: 24px; line-height: 1; text-align: right; font-weight: 600 }
-.pdbig small { display: block; font: 400 11px var(--body); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-top: 3px }
-.pdtrack { grid-column: 1/-1; height: 6px; border-radius: 3px; background: var(--panel2); position: relative }
-.pdtrack i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--fg); opacity: .85 }
-.pdtrack u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--gold) }
-.pdmm { grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; color: var(--muted) }
-.pdmm b { color: var(--fg); font-weight: 600 }
-.pdmm span:last-child { text-align: right }
-.pdlab { grid-column: 1/-1; display: flex; align-items: baseline; gap: 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 2px }
-.pdlab b { font-size: 15px; color: var(--fg); letter-spacing: 0 }
-.pdlab small { margin-left: auto; text-transform: none; letter-spacing: 0 }
-.tab .tag { font-size: 9px; padding: 2px 5px; vertical-align: 2px; margin-left: 4px }
-.pdsegm { grid-template-columns: repeat(6, 1fr) }
-.pdsegm button { grid-column: span 2 }
-.pdsegm button:nth-child(n+4) { grid-column: span 3; border-top: 1px solid var(--line) }
-.pdavgrow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap }
-.pdchk { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); cursor: pointer; min-height: 32px }
-.pdchk input { width: 18px; height: 18px; accent-color: var(--gold); margin: 0 }
-
 /* широкие таблицы: первый столбец (имя) закреплён при горизонтальной прокрутке */
 .scroll tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); box-shadow: inset -1px 0 0 var(--line) }
 @media (max-width: 640px) {
@@ -430,5 +412,8 @@ thead th.dragging { opacity: .4 }
 thead th.drop-l { box-shadow: inset 2px 0 0 var(--fg) }
 thead th.drop-r { box-shadow: inset -2px 0 0 var(--fg) }
 
-.duel-team-history { font-size: 12px; line-height: 1.55; margin-top: 3px; opacity: .85 }
-.team-estimate { margin: 5px 0 8px; font-size: 12px }
+/* Разбор игры */
+.round-chart { margin-block: 0 }
+.round-key { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; font: 600 14px var(--mono) }
+.round-key span { display: flex; align-items: center; gap: 8px }
+.round-change::before { content: ""; width: 2px; height: 13px; background: var(--fg) }

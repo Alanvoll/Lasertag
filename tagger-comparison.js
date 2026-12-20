@@ -14,6 +14,6 @@ function taggerComparison(players) {
     return `<tr><th scope="row" class="l">${esc(player.name)}</th><td class="l">${esc(part.gun)}</td><td>${part.gr || "—"}</td>${countCell("dealt")}${countCell("recv")}<td class="num"><b>${ratio}</b></td>${countCell("deaths")}${countCell("shots")}<td>${accuracy}</td></tr>`;
   })).join("");
 
-  return `<p class="note ft">В скобках — среднее за раунд с этим тагером.</p>
+  return `<p class="note ft">В скобках — среднее за раунд.</p>
     <div class="scroll sc" style="--h:none"><table><thead><tr><th class="l">Игрок</th><th class="l">Тагер</th><th>Раундов</th><th>Попал</th><th>Получил</th><th>Попал / получил</th><th>Смерти</th><th>Выстрелы</th><th>Точность</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }

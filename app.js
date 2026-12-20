@@ -110,7 +110,6 @@ function analyzeExport(raw) {
   };
 }
 
-const REPO = "Alanvoll/Lasertag";
 const TEAMS = { 0: { name: "Красные", c: "var(--red)" }, 1: { name: "Синие", c: "var(--blue)" }, 2: { name: "Жёлтые", c: "var(--yellow)" }, 3: { name: "Зелёные", c: "var(--green)" } };
 const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -149,7 +148,7 @@ function gameModel(g) {
     p.dealt = sum(P, v => val(p, v)); p.acc = div(p.dealt, p.shots); p.ratio = div(p.dealt, p.recv);
     p.foes = P.filter(o => o !== p && (val(p, o) || val(o, p)));
     // У старых тагеров нет журнала, но за раунд погибают не больше одного раза: без смерти = раунды − смерти
-    const nR = ((g.rounds && g.rounds.winners) || []).length;
+    const nR = g.players[p.i].playedRounds ?? (g.rounds?.winners || []).length;
     // died: 1 — погиб в раунде, 0 — дожил, null — не играл этот раунд (сидел)
     const played = p.died ? p.died.filter(x => x != null).length : null;
     p.gr = played ?? nR; // раундов сыграно: для средних «за раунд»
@@ -245,7 +244,7 @@ const playerLink = (name, rows, teams) => {
 // ---------- номинации ----------
 const NOMS = [
   ["Терминатор", "Больше всех попаданий", r => r.dealt, 1, fmt],
-  ["Джон Уик", "Лучший КД (попал / получил)", r => r.ratio, 1, r2],
+  ["Джон Уик", "Лучший коэффициент (попал / получил)", r => r.ratio, 1, r2],
   ["Берсерк", "Больше всех попаданий на 1 смерть", r => r.dealt / r.deaths, 1, x => x.toFixed(1).replace(".", ",")],
   ["Спонсор патронного завода", "Больше всех выстрелов", r => r.shots, 1, fmt],
   ["Бережливый", "Меньше всех выстрелов", r => r.shots, -1, fmt],
@@ -282,7 +281,7 @@ const perR = (a, k) => a && a.gr ? a[k] / a.gr : NaN;
 // [название, подпись, значение по агрегату, направление, формат, только автоматы]
 const SNOMS = [
   ["Терминатор", "Больше всех попаданий за раунд", a => perR(a, "dealt"), 1, pr1, false],
-  ["Джон Уик", "Лучший КД (попал / получил)", a => a && a.ratio, 1, r2, false],
+  ["Джон Уик", "Лучший коэффициент (попал / получил)", a => a && a.ratio, 1, r2, false],
   ["Берсерк", "Больше всех попаданий на 1 смерть", a => a && a.deaths ? a.dealt / a.deaths : NaN, 1, one, false],
   ["Спонсор патронного завода", "Больше всех выстрелов за раунд", a => perR(a, "shots"), 1, one, true],
   ["Бережливый", "Меньше всех выстрелов за раунд", a => perR(a, "shots"), -1, one, true],
@@ -328,11 +327,10 @@ function header(active) {
     <a class="tab" href="#games" ${active === "games" ? 'aria-current="page"' : ""}>Игры</a>
     <a class="tab" href="#players" ${active === "players" ? 'aria-current="page"' : ""}>Игроки</a>
     <a class="tab" href="#guns" ${active === "guns" ? 'aria-current="page"' : ""}>Пушки</a>
-    <a class="tab" href="#spread" ${active === "spread" ? 'aria-current="page"' : ""}>Разброс по играм <span class="tag">бета</span></a>
     ${state.canEdit ? `<a class="tab" href="#upload" ${active === "upload" ? 'aria-current="page"' : ""}>+ Добавить игру</a>` : ""}
   </nav></header>`;
 }
-const footer = () => `<footer class="foot"><span>Статистика по журналам тагеров LaserWar · <a href="https://github.com/${REPO}">исходники и файлы игр</a></span><span>${plural(DATA.games.length, ["игра", "игры", "игр"])} в базе</span></footer>`;
+const footer = () => `<footer class="foot"><a href="#season">Сезон</a><a href="#games">Все игры · ${DATA.games.length}</a></footer>`;
 
 function gameCards(S) {
   const list = allGames();
@@ -368,7 +366,7 @@ function sortable(id, cols, rows, rowHtml, initial, group = "") {
     const c = cols.find(x => x[0] === key);
     const sorted = [...rows].sort((a, b) => key === "name" ? dir * a.name.localeCompare(b.name, "ru") : cmpNum(c[2](a) ?? -1, c[2](b) ?? -1, dir));
     const el = document.getElementById(id); if (!el) return;
-    el.innerHTML = `<thead>${group}<tr>${cols.map(([k, label, , cls]) => `<th class="${k === "name" ? "l" : ""} ${typeof cls === "string" ? cls : ""}" ${movable && k !== "name" ? `data-col="${k}" title="Нажмите, чтобы отсортировать; потяните в сторону, чтобы переставить колонку"` : ""} ${k === key ? `aria-sort="${dir < 0 ? "descending" : "ascending"}"` : ""}><button data-k="${k}">${label}</button></th>`).join("")}</tr></thead><tbody>${sorted.map(r => rowHtml(r, key)).join("")}</tbody>`;
+    el.innerHTML = `<thead>${group}<tr>${cols.map(([k, label, , cls]) => `<th class="${k === "name" ? "l" : ""} ${typeof cls === "string" ? cls : ""}" ${movable && k !== "name" ? `data-col="${k}" title="Перетащите столбец, чтобы изменить порядок"` : ""} ${k === key ? `aria-sort="${dir < 0 ? "descending" : "ascending"}"` : ""}><button data-k="${k}">${label}</button></th>`).join("")}</tr></thead><tbody>${sorted.map(r => rowHtml(r, key)).join("")}</tbody>`;
   };
   setTimeout(() => {
     const el = document.getElementById(id); if (!el) return;
@@ -411,19 +409,19 @@ function viewSeason(S) {
     const b = l.reduce((x, y) => f(y) > f(x) ? y : x);
     return `<div class="nom"><span class="nt">${title}</span><span class="lab">${label}</span><span class="ws">${playerLink(b.p.name, S.rows, b.p.teams)}</span><span class="v">${show(f(b))}</span><span class="sub">${dateRu(b.m.g.date)}</span></div>`;
   };
-  return `${header("season")}
+  return { tab: "season", html: `
   <section class="hero"><span class="eyebrow">Сезон ${esc((DATA.games.map(g => (g.date || "").slice(0, 4)).filter(Boolean).sort().pop()) || "")}</span><h1>Статистика сезона</h1>
     <div class="facts"><div class="fact"><span class="v">${DATA.games.length}</span><span class="k">${plural(DATA.games.length, ["игра", "игры", "игр"]).split(" ")[1]} сыграно</span></div>
     <div class="fact"><span class="v">${fmt(rounds)}</span><span class="k">раундов</span></div>
     <div class="fact"><span class="v">${fmt(hits)}</span><span class="k">попаданий</span></div>
     <div class="fact"><span class="v">${fmt(shots)}</span><span class="k">выстрелов</span></div></div></section>
   <section><h2>Игры</h2>${gameCards(S)}</section>
-  ${S.rows.length ? `<section><div class="head"><h2>Игроки за сезон</h2><div class="row">${clsSeg()}<div class="seg" role="group" aria-label="Режим таблицы"><button data-mode="avg">Среднее за игру</button><button data-mode="rnd">За раунд</button><button data-mode="tot">Всего</button><button data-mode="dth">На 1 смерть</button></div>${locSeg()}</div></div><div class="scroll"><table id="seasonTable"></table></div><p class="note">Нажмите на имя, чтобы открыть страницу игрока. Заголовки столбцов сортируют таблицу. «Автоматы» и «Пистолет» показывают только игры с этим оружием: у пистолета 5 жизней и одиночные выстрелы, поэтому его цифры отдельно. «На 1 смерть» — попадания и выстрелы делим на число смертей игрока; кто не умирал ни разу, тот внизу. Локации: на каждой считаются только игры, сыгранные там. «От N игр» скрывает тех, кто сыграл меньше (с учётом выбранной локации и оружия).</p></section>
+  ${S.rows.length ? `<section><div class="head"><h2>Игроки за сезон</h2><div class="row">${clsSeg()}<div class="seg" role="group" aria-label="Режим таблицы"><button data-mode="avg">Среднее за игру</button><button data-mode="rnd">За раунд</button><button data-mode="tot">Всего</button><button data-mode="dth">На 1 смерть</button></div>${locSeg()}</div></div><div class="scroll"><table id="seasonTable"></table></div></section>
   <section><div class="head"><h2>Номинации сезона</h2><div class="seg" role="group" aria-label="Режим номинаций"><button data-nmode="avg">Среднее</button><button data-nmode="rec">Рекорд за игру</button></div></div>
     <div data-npane="avg"><div class="noms">${nomTiles(seasonNomRows(S), who, [], SEASON_NOMS2)}</div>
-    <p class="note">Всё за раунд: игры бывают разной длины. Учитываются те, кто сыграл не меньше 3 игр. У пистолета 5 жизней вместо 4, поэтому его полученные и смерти пересчитаны как для 4 жизней. Выстрелы, точность и раунды без смерти — только по играм на автоматах (и от 3 таких игр): одиночный огонь с очередями не сравнить. Доля раундов без смерти — только по тагерам с журналом событий.</p></div>
+    <p class="note">От 3 игр. Выстрелы, точность и раунды без смерти — только для автоматов.</p></div>
     <div data-npane="rec"><div class="noms">${nomTiles(per.filter(({ p, m }) => p.gr && p.gr === (m.winners.length || p.gr)).map(({ p, m }) => ({ name: p.name, date: m.g.date, T: AGG(unitsOf(p)), A: unitsOf(p).every(x => clsOf(x) === "auto") ? AGG([p]) : null })), r => `${playerLink(r.name, S.rows, [])}<span class="muted">${dateShort(r.date).slice(0, 5)}</span>`, [], SEASON_NOMS2)}</div>
-    <p class="note">Лучший результат за одну игру, за раунд, рядом дата игры. Учитываются только те, кто отыграл всю игру. Пистолет — с поправкой на 5 жизней; выстрелы, точность и раунды без смерти — только автоматы.</p></div></section>
+    <p class="note">Только полные матчи. Выстрелы, точность и раунды без смерти — только для автоматов.</p></div></section>
   ${(() => { const pr = []; S.rows.forEach((a, i) => S.rows.slice(i + 1).forEach(b => { const x = a.pairs[b.name] || 0, y = b.pairs[a.name] || 0; if (x + y) pr.push(x >= y ? { a, b, x, y, n: x + y, g: (a.meet || {})[b.name] || 1 } : { a: b, b: a, x: y, y: x, n: x + y, g: (a.meet || {})[b.name] || 1 }); }));
     pr.sort((p, q) => q.n - p.n); const top = pr, mx = top.length ? top[0].n : 1;
     const cards = S.rows.map(s => ({ s, rows: [...new Set([...Object.keys(s.pairs), ...Object.keys(s.against)])].map(n => ({ n, gave: s.pairs[n] || 0, took: s.against[n] || 0 })).sort((a, b) => (b.gave + b.took) - (a.gave + a.took)) })).filter(c => c.rows.length).sort((a, b) => b.s.ratio - a.s.ratio);
@@ -431,13 +429,13 @@ function viewSeason(S) {
     const playersPane = `<div class="duels">${cards.map(({ s, rows }) => `<div class="duel"><div class="duel-head"><div>${playerLink(s.name, S.rows, [])}<span class="duel-sum">${plural(s.games, ["игра", "игры", "игр"])} · попал ${fmt(s.dealt)} · получил ${fmt(s.recv)}</span></div><div class="ratio">${r2(s.ratio)}<small>попал / получил</small></div></div>
       <div class="drows" data-sortable><div class="drow hd"><span></span><span class="half lft"><button data-sk="gave">попал</button></span><span class="half rgt"><button data-sk="took">получил</button></span><span class="bal"><button data-sk="tot" aria-pressed="true">всего</button></span><span class="bal"><button data-sk="ratio">коэф.</button></span></div>
       ${rows.map(r => `<div class="drow" data-gave="${r.gave}" data-took="${r.took}" data-tot="${r.gave + r.took}" data-ratio="${r.took ? r.gave / r.took : 1e9 + r.gave}" title="попал ${r.gave}, получил ${r.took}, всего ${r.gave + r.took}"><span class="nm">${esc(r.n)}</span><span class="half lft"><span class="num">${r.gave}</span><i style="--c:var(--gold);width:${(r.gave / cmx * 72).toFixed(1)}%"></i></span><span class="half rgt"><i style="--c:var(--muted);width:${(r.took / cmx * 72).toFixed(1)}%"></i><span class="num">${r.took}</span></span><span class="bal">${r.gave + r.took}</span><span class="bal">${r.took ? r2(r.gave / r.took) : "∞"}</span></div>`).join("")}</div></div>`).join("")}</div>
-      <p class="note">Карточка игрока за весь сезон: слева — сколько раз он попал в соперника, справа — сколько раз соперник попал в него. «Всего» — сумма в обе стороны. Карточки идут по коэффициенту «попал / получил», заголовки столбцов сортируют список внутри карточки.</p>`;
+      `;
     return top.length ? `<section><div class="head"><h2>Главные противостояния</h2><div class="seg" role="group" aria-label="Вид противостояний"><button data-dmode="pairs" aria-pressed="true">Пары</button><button data-dmode="players" aria-pressed="false">По игрокам</button></div></div><div data-dpane="pairs"><div class="frags" data-psort><div class="prow hd"><span></span><span></span><span class="ptot"><button data-sk="n" aria-pressed="true">всего</button></span><span class="pavg"><button data-sk="avg">за игру</button></span><span class="pk"><button data-sk="k">коэф.</button></span></div>
     ${top.map((z, i) => `<div class="prow" data-n="${z.n}" data-avg="${z.n / z.g}" data-k="${z.y ? z.x / z.y : 1e9}"${i >= 10 ? " hidden" : ""}><span class="pn">${playerLink(z.a.name, S.rows, [])}<span class="muted">и</span>${playerLink(z.b.name, S.rows, [])}</span>
       <span class="ptrack"><i style="--c:var(--gold);width:${(z.x / mx * 100).toFixed(1)}%"></i><i style="--c:var(--muted);width:${(z.y / mx * 100).toFixed(1)}%"></i></span>
-      <span class="ptot num">${z.n}<small>${z.x} : ${z.y}</small></span><span class="pavg num">${(z.n / z.g).toFixed(1).replace(".", ",")}<small>${plural(z.g, ["игра", "игры", "игр"])}</small></span><span class="pk num">${z.y ? r2(z.x / z.y) : "∞"}<small>коэф.</small></span></div>`).join("")}${top.length > 10 ? `<button class="pmore">Все пары (${top.length})</button>` : ""}</div><p class="note">Заголовки столбцов сортируют список, показаны первые 10 пар. Кто с кем чаще всего сходился в бою за сезон: сумма попаданий друг в друга во всех играх, под ней счёт в паре. Справа — в среднем за игру, сколько игр пара встречалась как соперники, и коэффициент «попал / получил» первого в паре.</p></div><div data-dpane="players" hidden>${playersPane}</div></section>` : ""; })()}
+      <span class="ptot num">${z.n}<small>${z.x} : ${z.y}</small></span><span class="pavg num">${(z.n / z.g).toFixed(1).replace(".", ",")}<small>${plural(z.g, ["игра", "игры", "игр"])}</small></span><span class="pk num">${z.y ? r2(z.x / z.y) : "∞"}<small>коэф.</small></span></div>`).join("")}${top.length > 10 ? `<button class="pmore">Все пары (${top.length})</button>` : ""}</div><p class="note">Коэффициент указан для первого игрока в паре.</p></div><div data-dpane="players" hidden>${playersPane}</div></section>` : ""; })()}
 ` : ""}
-  ${footer()}`;
+  ` };
 }
 let nomMode = "avg";
 function nomsInit() {
@@ -492,68 +490,18 @@ function seasonTableInit(S) {
   draw();
 }
 
-// ---------- разброс по играм ----------
-// Одна запись на игру игрока: k — попал, r — получил, x — смертей, g — раундов в игре; e* — есть оценки.
-let spMode = "q", spNorm = "rd", spHide1 = true;
-try { const v = JSON.parse(localStorage.getItem("spread") || "{}"); if (["k", "r", "q", "kx", "rx"].includes(v.m)) spMode = v.m; if (v.n === "g" || v.n === "rd") spNorm = v.n; if (typeof v.h === "boolean") spHide1 = v.h; } catch (_) {}
-const SP = {
-  k: { lead: "Сколько попаданий игрок делал в игре: среднее, худшая и лучшая игра. Широкая полоска значит, что игры у него сильно разные.", lo: "худшая", hi: "лучшая" },
-  r: { lead: "Сколько попаданий игрок получал в игре. Меньше — лучше, поэтому сверху те, кто получал меньше всех.", lo: "больше", hi: "меньше", asc: true },
-  q: { lead: "Коэффициент попал / получил по играм. Это самый устойчивый показатель уровня игры: у одного и того же игрока он повторяется от игры к игре лучше остальных.", lo: "худшая", hi: "лучшая" },
-  kx: { lead: "Сколько попаданий игрок делал на одну свою смерть, по играм. Это его размен: чем больше, тем дороже он отдавал жизнь.", lo: "худшая", hi: "лучшая" },
-  rx: { lead: "Сколько попаданий игрок получал на одну свою смерть, по играм. Минимум 4 (пистолет 5). Больше — чаще доживал раунд с ранениями. От игры к игре почти не повторяется, так что это скорее стиль и везение, чем уровень.", lo: "меньше", hi: "больше" } };
-function viewSpread(S) {
-  return `${header("spread")}<section class="pd"><div><span class="eyebrow">Сезон · ${plural(DATA.games.length, ["игра", "игры", "игр"])}</span><h1>Разброс по играм <span class="tag">бета</span></h1></div>
-  <p class="muted" id="spLead"></p>
-  <div class="seg pdseg pdsegm" role="group" aria-label="Что считать"><button data-m="k">Попал</button><button data-m="r">Получил</button><button data-m="q">Попал / получил</button><button data-m="kx">Попал на смерть</button><button data-m="rx">Получил на смерть</button></div>
-  <div class="seg pdseg" role="group" aria-label="Нормировка" id="spNorm"><button data-n="g">За игру</button><button data-n="rd">За раунд</button></div>
-  <div class="pdavgrow"><div class="pdavg" id="spAvg"></div><label class="pdchk"><input type="checkbox" id="spOne"> Скрыть с одной игрой</label></div>
-  <div class="pdlist" id="spList"></div>
-  <p class="note">Крупная цифра — среднее по играм игрока. Полоска: светлая часть от худшей до лучшей игры, черта — среднее. Если человек играл и с автоматом, и с пистолетом, ниже отдельные полосы: у пистолета 5 жизней и одиночные выстрелы. Игры идут 17–32 раунда, поэтому «за раунд» честнее сравнивает попадания между играми. Коэффициент и попадания на смерть от числа раундов не зависят, игры без смертей в них не считаются. «≈» — в игре часть данных оценена.</p></section>${footer()}`;
-}
-function spreadInit(S) {
-  const by = new Map();
-  S.models.forEach(m => m.P.forEach(p => { const l = by.get(p.name) || []; by.set(p.name, l);
-    l.push({ d: dateShort(m.g.date).slice(0, 5), k: p.dealt, r: p.recv, x: p.deaths, g: p.gr, pist: clsOf(p) === "pistol", ek: !!p.e.dealt, er: !!p.e.recv, ex: !!p.e.deaths }); }));
-  const save = () => { try { localStorage.setItem("spread", JSON.stringify({ m: spMode, n: spNorm, h: spHide1 })); } catch (_) {} };
-  const draw = () => {
-    const md = spMode, T = SP[md], per = md === "k" || md === "r";
-    const val = x => md === "kx" ? (x.x ? x.k / x.x : null) : md === "rx" ? (x.x ? x.r / x.x : null) : md === "q" ? (x.r ? x.k / x.r : null) : (md === "k" ? x.k : x.r) / (spNorm === "rd" ? x.g : 1);
-    const est = x => md === "k" ? x.ek : md === "r" ? x.er : md === "q" ? x.ek || x.er : md === "kx" ? x.ek || x.ex : x.er || x.ex;
-    const f = v => per && spNorm === "g" ? one(v) : r2(v), A = on => on ? "≈" : "", gw = n => plural(n, ["игра", "игры", "игр"]);
-    document.querySelectorAll(".pdsegm button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === md));
-    document.querySelectorAll("#spNorm button").forEach(b => b.setAttribute("aria-pressed", b.dataset.n === spNorm));
-    document.getElementById("spNorm").style.display = per ? "" : "none";
-    document.getElementById("spLead").textContent = T.lead;
-    const st = v => ({ avg: sum(v, x => x.v) / v.length, lo: v.reduce((a, x) => x.v < a.v ? x : a), hi: v.reduce((a, x) => x.v > a.v ? x : a), n: v.length, e: v.some(x => x.e) });
-    const rows = [...by].map(([n, g]) => { const v = g.map(x => ({ ...x, v: val(x), e: est(x) })).filter(x => x.v != null); if (!v.length) return null;
-      const a = v.filter(x => !x.pist), p = v.filter(x => x.pist);
-      return { n, all: st(v), parts: [a.length && ["Автомат", st(a)], p.length && ["Пистолет", st(p)]].filter(Boolean) }; })
-      .filter(r => r && (!spHide1 || r.all.n > 1)).sort((a, b) => T.asc ? a.all.avg - b.all.avg : b.all.avg - a.all.avg);
-    // шкала полосок общая для всех игр, чтобы не прыгала от галочки
-    const vals = [...by.values()].flat().map(val).filter(x => x != null), mx = Math.max(...vals) * 1.04, mn = md === "rx" ? 3.5 : 0;
-    const pos = x => ((x - mn) / (mx - mn) * 100).toFixed(1) + "%";
-    // для «получил» лучшая игра — с меньшим числом, поэтому слева «больше», справа «меньше»
-    const L = t => T.asc ? t.hi : t.lo, R = t => T.asc ? t.lo : t.hi;
-    document.getElementById("spAvg").innerHTML = `Среднее по игрокам <b class="num">${rows.length ? f(sum(rows, r => r.all.avg) / rows.length) : "—"}</b>`;
-    const part = (lab, t, showLab) => `${showLab ? `<span class="pdlab">${lab}<b class="num">${A(t.e)}${f(t.avg)}</b><small>${t.n > 1 ? gw(t.n) : "игра " + t.hi.d}</small></span>` : ""}
-      ${t.n > 1 ? `<span class="pdtrack"><i style="left:${pos(t.lo.v)};width:calc(${pos(t.hi.v)} - ${pos(t.lo.v)} + 2px)"></i><u style="left:${pos(t.avg)}"></u></span>
-      <span class="pdmm"><span>${T.lo} <b class="num">${A(L(t).e)}${f(L(t).v)}</b> · ${L(t).d}</span><span>${T.hi} <b class="num">${A(R(t).e)}${f(R(t).v)}</b> · ${R(t).d}</span></span>` : ""}`;
-    document.getElementById("spList").innerHTML = rows.map(r => { const two = r.parts.length > 1; return `<div class="pdcard">
-      <span class="pdnm">${playerLink(r.n, S.rows, [])}<small>${r.all.n > 1 ? gw(r.all.n) : ""}${!two && r.parts[0][0] === "Пистолет" ? " · пистолет" : ""}</small></span>
-      <span class="pdbig num">${A(r.all.e)}${f(r.all.avg)}<small>${r.all.n > 1 ? "в среднем" : "игра " + r.all.hi.d}</small></span>
-      ${r.parts.map(([l, t]) => part(l, t, two)).join("")}</div>`; }).join("");
-  };
-  document.querySelector(".pdsegm").onclick = ev => { const v = ev.target.dataset && ev.target.dataset.m; if (v) { spMode = v; save(); draw(); } };
-  document.getElementById("spNorm").onclick = ev => { const v = ev.target.dataset && ev.target.dataset.n; if (v) { spNorm = v; save(); draw(); } };
-  const one1 = document.getElementById("spOne"); one1.checked = spHide1; one1.onchange = () => { spHide1 = one1.checked; save(); draw(); };
-  draw();
-}
-
-function viewGames(S) { return `${header("games")}<section><h1>Игры</h1>${gameCards(S)}</section>${footer()}`; }
+function viewGames(S) { return { tab: "games", html: `<section><h1>Игры</h1>${gameCards(S)}</section>` }; }
 
 function viewPlayers(S) {
-  return `${header("players")}<section><div class="head"><h1>Игроки</h1><div class="row">${clsSeg()}<div class="seg" role="group" aria-label="Режим таблицы"><button data-mode="avg">Среднее за игру</button><button data-mode="rnd">За раунд</button><button data-mode="tot">Всего</button><button data-mode="dth">На 1 смерть</button></div>${locSeg()}</div></div><div class="scroll"><table id="seasonTable"></table></div><p class="note">Нажмите на имя, чтобы открыть страницу игрока. «Автоматы» и «Пистолет» показывают только игры с этим оружием: у пистолета 5 жизней и одиночные выстрелы, поэтому его цифры отдельно. «На 1 смерть» — попадания и выстрелы делим на число смертей игрока; кто не умирал ни разу, тот внизу. Локации: на каждой считаются только игры, сыгранные там. «От N игр» скрывает тех, кто сыграл меньше (с учётом выбранной локации и оружия).</p></section>${footer()}`;
+  return { tab: "players", html: `<section><div class="head"><h1>Игроки</h1><div class="row">${clsSeg()}<div class="seg" role="group" aria-label="Режим таблицы"><button data-mode="avg">Среднее за игру</button><button data-mode="rnd">За раунд</button><button data-mode="tot">Всего</button><button data-mode="dth">На 1 смерть</button></div>${locSeg()}</div></div><div class="scroll"><table id="seasonTable"></table></div></section>` };
+}
+
+function viewDuels() {
+  return { tab: "duels", html: `
+    <section class="hero duels-preview">
+      <span class="eyebrow">Скоро</span>
+      <h1>Рейтинг дуэлей</h1>
+    </section>` };
 }
 
 // ---------- пушки ----------
@@ -570,25 +518,24 @@ function statTable(id, cols, rows, nameHtml, initial) {
     : `<td class="num">${show(f(r))}</td>`;
   sortable(id, cols, rows, (r, key) => `<tr><th class="l">${nameHtml(r)}</th>${cols.slice(1).map(c => td(r, key, c)).join("")}</tr>`, initial);
 }
-const genLabel = g => [g.name.toLowerCase().includes(CLS1[g.cls]) ? "" : CLS1[g.cls], g.gen === 8 ? "журнал" : "7 пок."].filter(Boolean).join(" · ");
 function viewGuns(S) {
   const top = (f, filt = () => true) => { const l = S.guns.filter(g => filt(g) && isFinite(f(g))); return l.length ? l.reduce((a, b) => f(b) > f(a) ? b : a) : null; };
   const tile = (t, lab, g, v) => g ? `<div class="nom"><span class="nt">${t}</span><span class="lab">${lab}</span><span class="ws">${gunLink(g)}</span><span class="v">${v}</span></div>` : "";
   const many = g => g.games >= 2, a = top(g => g.dealt / g.games, many), b = top(g => g.ratio, many), c = top(g => g.acc, many), d = top(g => g.players.length);
-  return `${header("guns")}<section class="hero"><span class="eyebrow">Тагеры</span><h1>Пушки</h1>
+  return { tab: "guns", html: `<section class="hero"><span class="eyebrow">Тагеры</span><h1>Пушки</h1>
     <div class="facts"><div class="fact"><span class="v">${S.guns.length}</span><span class="k">${plural(S.guns.length, ["тагер", "тагера", "тагеров"]).split(" ")[1]}</span></div>
     <div class="fact"><span class="v">${sum(S.guns, g => g.players.length)}</span><span class="k">пар «игрок — пушка»</span></div></div></section>
   <section><div class="head"><h2>Пушки за сезон</h2><div class="seg" role="group" aria-label="Режим таблицы"><button data-gmode="avg">Среднее за игру</button><button data-gmode="tot">Всего</button></div></div><div class="scroll"><table id="gunTable"></table></div>
-  <p class="note">Тагер узнаётся по его адресу Bluetooth, так что статистика не теряется, если пушку переименовали. Цифры зависят и от пушки, и от того, кто с ней играл: состав по каждой пушке есть на её странице.</p></section>
-  <section><h2>Автоматы и пистолет</h2><div class="scroll"><table id="clsTable"></table></div><p class="note">Среднее за игру по всем играм с этим классом оружия. У пистолета 5 жизней и одиночные выстрелы, поэтому его удобнее сравнивать отдельно.</p></section>
+  </section>
+  <section><h2>Автоматы и пистолет</h2><div class="scroll"><table id="clsTable"></table></div><p class="note">Среднее за игру.</p></section>
   <section><h2>Рекорды пушек</h2><div class="noms">${tile("Главный калибр", "Больше всего попаданий за игру в среднем", a, a && (a.dealt / a.games).toFixed(1).replace(".", ","))}
     ${tile("Убойная", "Лучший коэффициент попал / получил", b, b && r2(b.ratio))}${tile("Снайперская", "Лучшая точность", c, c && pct(c.acc))}
-    ${tile("Переходящее знамя", "Больше всего разных игроков", d, d && d.players.length)}</div><p class="note">Среди пушек, сыгравших хотя бы две игры.</p></section>${footer()}`;
+    ${tile("Переходящее знамя", "Больше всего разных игроков", d, d && d.players.length)}</div><p class="note">От 2 игр.</p></section>` };
 }
 let gunMode = "avg";
 function gunsInit(S) {
   const draw = () => { document.querySelectorAll("[data-gmode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.gmode === gunMode));
-    statTable("gunTable", statCols(["name", "Пушка", r => r.name], gunMode === "avg"), S.guns, g => `${gunLink(g)} <small class="muted">${genLabel(g)}</small>`, gunMode === "avg" ? "dealtPG" : "dealt"); };
+    statTable("gunTable", statCols(["name", "Пушка", r => r.name], gunMode === "avg"), S.guns, g => `${gunLink(g)} <small class="muted">${CLS1[g.cls]}</small>`, gunMode === "avg" ? "dealtPG" : "dealt"); };
   document.querySelectorAll("[data-gmode]").forEach(b => b.onclick = () => { gunMode = b.dataset.gmode; draw(); }); draw();
   const cls = ["auto", "pistol"].map(c => { const l = S.guns.filter(g => g.cls === c); return finStat({ name: CLS[c], ...["games", "dealt", "recv", "deaths", "shots"].reduce((o, k) => (o[k] = sum(l, g => g[k]), o), {}) }); }).filter(c => c.games);
   statTable("clsTable", statCols(["name", "Оружие", r => r.name], true), cls, r => esc(r.name), "dealtPG");
@@ -597,17 +544,16 @@ function viewGun(S, key) {
   const g = S.guns.find(z => z.key === key); if (!g) return viewGuns(S);
   const games = allGames().map(x => ({ ...x, m: S.models[x.i] })).map(x => ({ ...x, p: x.m.P.flatMap(gunUnits).find(p => p.gkey === g.gkey) })).filter(x => x.p);
   const best = [...g.players].filter(r => isFinite(r.ratio)).sort((a, b) => b.ratio - a.ratio)[0];
-  const alias = Object.keys(g.aliases).map(cap).filter(n => n !== g.name);
-  return `${header("guns")}<section class="hero"><span class="eyebrow">Пушка · ${genLabel(g)}</span><h1>${esc(g.name)}</h1>
+  return { tab: "guns", html: `<section class="hero"><span class="eyebrow">Пушка · ${CLS1[g.cls]}</span><h1>${esc(g.name)}</h1>
     <div class="facts"><div class="fact"><span class="v">${g.games}</span><span class="k">${plural(g.games, ["игра", "игры", "игр"]).split(" ")[1]}</span></div>
     <div class="fact"><span class="v">${fmt(g.dealt)}</span><span class="k">попаданий</span></div>
     <div class="fact"><span class="v">${r2(g.ratio)}</span><span class="k">попал / получил</span></div>
     <div class="fact"><span class="v">${pct(g.acc)}</span><span class="k">точность</span></div></div>
 </section>
-  <section><h2>Кто с ней играл</h2><div class="scroll"><table id="gunPlayers"></table></div><p class="note">${best && g.players.length > 1 ? `Лучше всех с этой пушкой по коэффициенту — ${esc(best.name)} (${r2(best.ratio)}). ` : ""}Заголовки столбцов сортируют таблицу.${alias.length ? ` В журналах пушка встречалась и как ${alias.map(esc).join(", ")}.` : ""}</p></section>
+  <section><h2>Кто с ней играл</h2><div class="scroll"><table id="gunPlayers"></table></div>${best && g.players.length > 1 ? `<p class="note">Лучший коэффициент у ${esc(best.name)} — ${r2(best.ratio)}.</p>` : ""}</section>
   <section><h2>По играм</h2><div class="scroll"><table><thead><tr><th class="l">Игра</th><th class="l">Игрок</th><th>Попал</th><th>Получил</th><th>Попал / получил</th><th>Смерти</th><th>Выстрелы</th><th>Точность</th></tr></thead>
   <tbody>${games.map(({ g: gm, key, p }) => `<tr><th class="l"><a class="plink" href="#${key}">${dateShort(gm.date)}</a></th><td class="l">${playerLink(p.name, S.rows, p.teams)}</td>
-    <td class="num">${approx(p.e.dealt)}${p.dealt}</td><td class="num">${approx(p.e.recv)}${p.recv}</td><td class="num">${approx(p.e.ratio)}${r2(p.ratio)}</td><td class="num">${approx(p.e.deaths)}${p.deaths}</td><td class="num">${approx(p.e.shots)}${fmt(p.shots)}</td><td class="num">${approx(p.e.acc)}${pct(p.acc)}</td></tr>`).join("")}</tbody></table></div>${games.some(x => x.p.est.size || x.p.e.dealt) ? `<p class="note">«≈» — оценка: в той игре часть тагеров не считана. В итогах сезона оценки учтены как есть.</p>` : ""}</section>${footer()}`;
+    <td class="num">${approx(p.e.dealt)}${p.dealt}</td><td class="num">${approx(p.e.recv)}${p.recv}</td><td class="num">${approx(p.e.ratio)}${r2(p.ratio)}</td><td class="num">${approx(p.e.deaths)}${p.deaths}</td><td class="num">${approx(p.e.shots)}${fmt(p.shots)}</td><td class="num">${approx(p.e.acc)}${pct(p.acc)}</td></tr>`).join("")}</tbody></table></div>${games.some(x => x.p.est.size || x.p.e.dealt) ? `<p class="note">≈ — оценка.</p>` : ""}</section>` };
 }
 
 // ---------- графики прогресса игрока ----------
@@ -621,7 +567,7 @@ const PROG = [
 ];
 function progressCharts(games) {
   const list = [...games].reverse(); // по времени: старые слева
-  if (list.length < 2) return `<p class="note">Графики прогресса появятся, когда у игрока будет хотя бы две игры.</p>`;
+  if (list.length < 2) return `<p class="note">Графики появятся после второй игры.</p>`;
   const W = 320, H = 150, L = 8, R = 8, T = 16, B = 26;
   const x = i => L + (list.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (list.length - 1));
   return `<div class="prog">${PROG.map(([k, label, f, show, better]) => {
@@ -648,7 +594,7 @@ function progressCharts(games) {
         data-tip="${esc(`<b>${dateShort(q.g.date)}</b>${label}: ${show(q.v)}<br><span>среднее в игре: ${show(q.avg)}</span>`)}"></span>` : "").join("")}</div>
     </figure>`;
   }).join("")}</div>
-  <div class="plegend"><span><i class="me"></i>игрок</span><span><i class="avg"></i>среднее по всем игрокам этой игры</span></div>`;
+  <div class="plegend"><span><i class="me"></i>игрок</span><span><i class="avg"></i>среднее по игрокам в матче</span></div>`;
 }
 let playerTab = "table";
 function progressInit() {
@@ -668,32 +614,36 @@ function viewPlayer(S, key) {
   const s = S.rows.find(r => r.key === key);
   if (!s) return viewSeason(S);
   const games = allGames().map(x => ({ ...x, m: S.models[x.i] })).map(x => ({ ...x, p: x.m.P.find(p => p.name === s.name) })).filter(x => x.p);
-  const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1])[0];
-  const tg = top(s.pairs), nm = top(s.against);
-  return `${header("players")}
+  const names = [...new Set([...Object.keys(s.pairs), ...Object.keys(s.against)])];
+  const rows = names.map(n => ({ n, gave: s.pairs[n] || 0, took: s.against[n] || 0 })).sort((a, b) => (b.gave + b.took) - (a.gave + a.took));
+  const { targets, nightmares } = personalFeuds(rows);
+  function feudCard(title, winners) {
+    if (!winners.length) return "";
+    const { gave, took } = winners[0];
+    return `<div class="nom"><span class="nt">${title}</span><span class="lab">Попал / получил · ${gave}:${took}</span><span class="ws">${winners.map(r => playerLink(r.n, S.rows)).join(", ")}</span><span class="v">${r2(gave / took)}</span></div>`;
+  }
+  return { tab: "players", html: `
   <section class="hero"><span class="eyebrow">Игрок</span><h1>${esc(s.name)}</h1>
     <div class="facts"><div class="fact"><span class="v">${s.games}</span><span class="k">${plural(s.games, ["игра", "игры", "игр"]).split(" ")[1]}</span></div>
     <div class="fact"><span class="v">${fmt(s.dealt)}</span><span class="k">попаданий</span></div>
     <div class="fact"><span class="v">${r2(s.ratio)}</span><span class="k">попал / получил</span></div>
     <div class="fact"><span class="v">${pct(s.acc)}</span><span class="k">точность</span></div></div></section>
   <section><div class="head"><h2>По играм</h2><div class="seg" role="group" aria-label="Вид"><button data-ptab="table">Таблица</button><button data-ptab="prog">Прогресс</button></div></div>
-  <div data-pane="prog">${progressCharts(games)}<p class="note">Одна точка — одна игра. Попадания, смерти и выстрелы поделены на число раундов в игре, чтобы игры разной длины можно было сравнивать. Пунктир — среднее по всем игрокам той же игры, чтобы было видно, лучше или хуже остальных. Наведите на точку, чтобы увидеть значения.</p></div>
+  <div data-pane="prog">${progressCharts(games)}</div>
   <div data-pane="table" class="scroll"><table><thead><tr><th class="l">Игра</th><th class="l">Команда</th><th>Попал</th><th>Получил</th><th>Попал / получил</th><th>Смерти</th><th>Выстрелы</th><th>Точность</th></tr></thead>
   <tbody>${games.map(({ g, key, p }) => `<tr><th class="l"><a class="plink" href="#${key}">${dateShort(g.date)}</a> <span class="muted">${esc(g.title || "")}</span></th><td class="l"><span class="dots">${p.teams.map(dot).join("")}</span> <a class="plink muted" href="#${(S.guns.find(z => z.gkey === p.gkey) || {}).key}">${esc(p.gun)}</a></td>
-    <td class="num">${approx(p.e.dealt)}${p.dealt}</td><td class="num">${approx(p.e.recv)}${p.recv}</td><td class="num">${approx(p.e.ratio)}${r2(p.ratio)}</td><td class="num">${approx(p.e.deaths)}${p.deaths}</td><td class="num">${approx(p.e.shots)}${fmt(p.shots)}</td><td class="num">${approx(p.e.acc)}${pct(p.acc)}</td></tr>`).join("")}</tbody></table></div>${games.some(x => x.p.est.size || x.p.e.dealt) ? `<p class="note">«≈» — оценка: в той игре часть тагеров не считана. В итогах сезона оценки учтены как есть.</p>` : ""}</section>
-  ${s.byCls && s.byCls.auto && s.byCls.pistol ? `<section><h2>Автомат и пистолет</h2><div class="scroll"><table id="pClsTable"></table></div><p class="note">Среднее за игру отдельно для игр с автоматом и с пистолетом.</p></section>` : ""}
-  <section><h2>На каких пушках</h2><div class="scroll"><table id="pGunTable"></table></div><p class="note">Сумма по всем играм игрока с этим тагером. Нажмите на название, чтобы открыть страницу пушки.</p></section>
-  ${(() => { const names = [...new Set([...Object.keys(s.pairs), ...Object.keys(s.against)])];
-    const rows = names.map(n => ({ n, gave: s.pairs[n] || 0, took: s.against[n] || 0 })).sort((a, b) => (b.gave + b.took) - (a.gave + a.took));
+    <td class="num">${approx(p.e.dealt)}${p.dealt}</td><td class="num">${approx(p.e.recv)}${p.recv}</td><td class="num">${approx(p.e.ratio)}${r2(p.ratio)}</td><td class="num">${approx(p.e.deaths)}${p.deaths}</td><td class="num">${approx(p.e.shots)}${fmt(p.shots)}</td><td class="num">${approx(p.e.acc)}${pct(p.acc)}</td></tr>`).join("")}</tbody></table></div>${games.some(x => x.p.est.size || x.p.e.dealt) ? `<p class="note">≈ — оценка.</p>` : ""}</section>
+  ${s.byCls && s.byCls.auto && s.byCls.pistol ? `<section><h2>Автомат и пистолет</h2><div class="scroll"><table id="pClsTable"></table></div><p class="note">Среднее за игру.</p></section>` : ""}
+  <section><h2>На каких пушках</h2><div class="scroll"><table id="pGunTable"></table></div><p class="note">Сумма за сезон.</p></section>
+  ${(() => {
     if (!rows.length) return ""; const mx = Math.max(...rows.map(r => Math.max(r.gave, r.took)), 1);
     return `<section><h2>Дуэли за сезон</h2><div class="duel" style="max-width:620px"><div class="drows" data-sortable><div class="drow hd"><span></span><span class="half lft"><button data-sk="gave">попал</button></span><span class="half rgt"><button data-sk="took">получил</button></span><span class="bal"><button data-sk="tot" aria-pressed="true">всего</button></span><span class="bal"><button data-sk="ratio">коэф.</button></span></div>
     ${rows.map(r => `<div class="drow" data-gave="${r.gave}" data-took="${r.took}" data-tot="${r.gave + r.took}" data-ratio="${r.took ? r.gave / r.took : 1e9}"><span class="nm">${esc(r.n)}</span><span class="half lft"><span class="num">${r.gave}</span><i style="--c:var(--gold);width:${(r.gave / mx * 72).toFixed(1)}%"></i></span><span class="half rgt"><i style="--c:var(--muted);width:${(r.took / mx * 72).toFixed(1)}%"></i><span class="num">${r.took}</span></span><span class="bal">${r.gave + r.took}</span><span class="bal">${r.took ? r2(r.gave / r.took) : "∞"}</span></div>`).join("")}</div></div>
-    <p class="note">Все соперники за сезон. Сверху те, с кем чаще всего были стычки: «всего» — сумма попаданий в обе стороны. Заголовки столбцов сортируют список.</p></section>`; })()}
-  <section><h2>Личные счёты за сезон</h2><div class="noms">
-    ${tg ? `<div class="nom"><span class="nt">Груша для битья</span><span class="lab">В кого попадал чаще всего</span><span class="ws">${playerLink(tg[0], S.rows)}</span><span class="v">${plural(tg[1], HIT)}</span></div>` : ""}
-    ${nm ? `<div class="nom"><span class="nt">Личный кошмар</span><span class="lab">Кто чаще всего попадал в него</span><span class="ws">${playerLink(nm[0], S.rows)}</span><span class="v">${plural(nm[1], HIT)}</span></div>` : ""}
+    </section>`; })()}
+  <section><h2>Личные счёты за сезон</h2><p class="note">${FEUD_RULE}</p><div class="noms">
+    ${feudCard("Груша для битья", targets)}${feudCard("Личный кошмар", nightmares)}
     <div class="nom"><span class="nt">Лучшая игра</span><span class="lab">Больше всего попаданий за игру</span><span class="v">${s.best}</span></div>
-  </div></section>${footer()}`;
+  </div></section>` };
 }
 
 const MIN_MATCH_DUEL_HITS = 10;
@@ -729,7 +679,6 @@ function viewGame(S, key) {
     : p.teams[0] === t ? "до смены" : "после смены";
   const inTeam = t => P.filter(p => p.teams.includes(t)).sort((a, b) => a.swap - b.swap);
   const segOf = (p, t) => p.segs.filter(s => s.team === t);
-  const swappers = P.filter(p => p.swap);
   // табло
   const teamMvp = {};
   const board = teamIds.map(t => {
@@ -743,14 +692,24 @@ function viewGame(S, key) {
       ${m.winners.length ? `<div><dt>Раундов</dt><dd>${won}</dd></div>` : ""}<div><dt>Смертей</dt><dd>${A(eK)}${deaths}</dd></div><div><dt>Выстрелов</dt><dd>${A(eS)}${fmt(shots)}</dd></div><div><dt>Точность</dt><dd>${A(eD || eS)}${pct(div(dealt, shots))}</dd></div></dl>
       </div>`;
   }).join("");
-  const swapNote = swappers.length ? `<p class="note">По ходу игры ${(n => n.length > 1 ? n.slice(0, -1).join(", ") + " и " + n[n.length - 1] : n[0])(swappers.map(p => esc(p.name)))} ${swappers.length > 1 ? "сменили" : "сменил(а)"} команду${m.swaps.length ? ` после ${m.swaps.map(r => r + "-го").join(" и ")} раунда` : ""}. Попадания, смерти и выстрелы засчитаны той команде, за которую игрок был в тот момент. Цветные точки у имени показывают команды по порядку.</p>` : "";
   // раунды
   let roundsHtml = "";
   if (m.winners.length) {
     const cnt = t => m.winners.filter(w => w === t).length;
-    roundsHtml = `<section><h2>Раунды</h2><div class="strip">${m.winners.map((w, i) => (m.swaps.includes(i) ? '<span class="sw" title="Смена составов"></span>' : "") +
-      (w === null ? `<i class="unk" title="Раунд ${i + 1}: ${g.rounds.draws?.includes(i + 1) ? "ничья" : "не определить"}">${i + 1}${g.rounds.draws?.includes(i + 1) ? " =" : ""}</i>` : `<i style="--c:${TEAMS[w].c}" title="Раунд ${i + 1}: ${TEAMS[w].name}">${i + 1}</i>`)).join("")}</div>
-      <p class="note">${plural(m.winners.length, ["раунд", "раунда", "раундов"])}, счёт ${teamIds.map(t => `${TEAMS[t].name.toLowerCase()} ${cnt(t)}`).join(" : ")}. Раунды найдены по командам возрождения с пульта. Раунд проигрывает команда, все игроки которой погибли${g.rounds.exact ? "" : "; часть тагеров без журнала, поэтому победитель некоторых раундов определён по выжившим и может быть неточным"}.</p></section>`;
+    const tiles = m.winners.map((w, i) => {
+      const draw = g.rounds.draws?.includes(i + 1), swap = m.swaps.includes(i);
+      const result = TEAMS[w]?.name ?? (draw ? "ничья" : "не определён");
+      return (swap ? '<span class="sw" title="Смена составов"></span>' : "") +
+        `<i class="${w == null ? "unk" : ""}" style="--c:${TEAMS[w]?.c ?? 'var(--panel2)'}"
+        title="Раунд ${i + 1}: ${result}${swap ? " · смена составов" : ""}">${i + 1}${draw ? " =" : w == null ? " ?" : ""}</i>`;
+    }).join("");
+    roundsHtml = `<section><h2>Раунды</h2><div class="strip">${tiles}</div>
+      <div class="round-key">${teamIds.map(t => `<span>${dot(t)}${TEAMS[t].name} · ${cnt(t)}</span>`).join("")}
+        ${g.rounds.draws?.length ? `<span>= Ничья · ${g.rounds.draws.length}</span>` : ""}
+        ${m.winners.some((w,i) => w == null && !g.rounds.draws?.includes(i+1)) ? "<span>? Результат неизвестен</span>" : ""}
+        ${m.swaps.length ? '<span class="round-change">Смена составов</span>' : ""}
+      </div>
+      ${g.rounds.exact ? "" : `<p class="note">В некоторых раундах победитель определён приблизительно.</p>`}</section>`;
   }
   // номинации игры
   const pairs = P.flatMap(a => P.map(v => ({ a, v, n: estH(a, v) ? 0 : val(a, v) })));
@@ -765,22 +724,18 @@ function viewGame(S, key) {
   const dhd = `<div class="drow hd"><span></span><span class="half lft"><button data-sk="gave">попал</button></span><span class="half rgt"><button data-sk="took">получил</button></span><span class="bal"><button data-sk="tot">всего</button></span><span class="bal"><button data-sk="ratio" aria-pressed="true">коэф.</button></span></div>`;
   const drowsHtml = (rows, mx) => rows.map(r => `<div class="drow" data-gave="${r.gave}" data-took="${r.took}" data-tot="${r.gave + r.took}" data-ratio="${r.took ? r.gave / r.took : 1e9 + r.gave}" title="попал ${r.gave}, получил ${r.took}, всего ${r.gave + r.took}${r.eg || r.et ? " (≈ — оценка)" : ""}"><span class="nm">${esc(r.o.name)}</span><span class="half lft"><span class="num">${A(r.eg)}${r.gave}</span><i style="--c:${r.cp};width:${(r.gave / mx * 72).toFixed(1)}%"></i></span>
         <span class="half rgt"><i style="--c:${r.co};width:${(r.took / mx * 72).toFixed(1)}%"></i><span class="num">${A(r.et)}${r.took}</span></span><span class="bal">${A(r.eg || r.et)}${r.gave + r.took}</span><span class="bal">${A(r.eg || r.et)}${coefS(r.gave, r.took)}</span></div>`).join("");
-  const byRatio = rows => rows.sort((a, b) => {
-    const score = r => r.took ? r.gave / r.took : Infinity;
-    return score(b) - score(a) || b.gave - a.gave;
-  });
-  const duelColor = (a, v) => {
-    const teams = a.teams.filter(t => valT(a, v, t) > 0);
-    return teams.length === 1 ? TEAMS[teams[0]].c : "currentColor";
-  };
+  const byRatio = rows => rows.sort((a, b) => b.gave / (b.took || .5) - a.gave / (a.took || .5));
+  const otherTeam = t => teamIds.find(z => z !== t) ?? t;
   const duels = [...P].sort((a, b) => b.ratio - a.ratio).map(p => {
-    const rows = p.foes.map(o => ({
-      o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
-      cp: duelColor(p, o), co: duelColor(o, p)
-    }));
-    const body = dhd + drowsHtml(byRatio(rows), maxPair);
-    const teamHistory = p.swap ? '<div class="duel-team-history">' + p.teams.map(t => dot(t) + ' ' + TEAMS[t].name + ' · ' + when(p, t)).join(' / ') + '</div>' : '';
-    return `<div class="duel"><div class="duel-head"><div>${who(p)}<span class="duel-sum">попал ${A(p.e.dealt)}${p.dealt} · получил ${A(p.e.recv)}${p.recv}</span>${teamHistory}</div><div class="ratio">${A(p.e.ratio)}${r2(p.ratio)}<small>попал / получил</small></div></div>
+    let body;
+    if (!p.swap) body = dhd + drowsHtml(byRatio(p.foes.map(o => ({ o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p), cp: TEAMS[p.teams[0]].c, co: TEAMS[o.teams[0]].c }))), maxPair);
+    else body = p.teams.map(t => { // сменил команду: отдельный блок за каждую
+      const u = otherTeam(t);
+      const rows = byRatio(P.filter(o => o !== p).map(o => ({ o, gave: valT(p, o, t), took: valT(o, p, u), cp: TEAMS[t].c, co: TEAMS[u].c })).filter(r => r.gave || r.took));
+      const gs = sum(rows, r => r.gave), ks = sum(rows, r => r.took);
+      return `<div class="dpart"><div class="dpart-h">${dot(t)}<b>За ${TEAMS[t].name.toLowerCase().replace(/е$/, "х")}</b><span class="muted">${when(p, t)}</span><span class="dpart-s num">${gs} : ${ks} · ${coefS(gs, ks)}</span></div>${dhd}${drowsHtml(rows, maxPair)}</div>`;
+    }).join("");
+    return `<div class="duel"><div class="duel-head"><div>${who(p)}<span class="duel-sum">попал ${A(p.e.dealt)}${p.dealt} · получил ${A(p.e.recv)}${p.recv}</span></div><div class="ratio">${A(p.e.ratio)}${r2(p.ratio)}<small>попал / получил</small></div></div>
       <div class="drows" data-sortable>${body}</div></div>`;
   }).join("");
   // кто в кого
@@ -796,7 +751,7 @@ function viewGame(S, key) {
   // фраги
   const fr = [...P].sort((a, b) => (b.fragEx + b.fragEs) - (a.fragEx + a.fragEs)), ftop = Math.max(1, ...fr.map(p => p.fragEx + p.fragEs));
   const anyEst = fr.some(p => p.fragEs >= .05);
-  const frags = `<div class="frags">${anyEst ? `<div class="flegend"><span><i class="ex"></i>точно по журналу</span><span><i class="es"></i>оценка по попаданиям</span></div>` : ""}
+  const frags = `<div class="frags">${anyEst ? `<div class="flegend"><span><i class="ex"></i>подтверждено</span><span><i class="es"></i>оценка</span></div>` : ""}
     ${fr.map(p => { const tot = p.fragEx + p.fragEs, est = p.fragEs >= .05;
       return `<div class="frow" style="--c:${TEAMS[p.teams[p.teams.length - 1]].c}">${who(p)}<span class="ftrack"><i class="ex" style="width:${(p.fragEx / ftop * 100).toFixed(1)}%"></i><i class="es" style="width:${(p.fragEs / ftop * 100).toFixed(1)}%"></i></span>
       <span class="ftot">${est ? "~" : ""}${Math.round(tot)}<small>${!est ? "все точные" : p.fragEx ? `${p.fragEx} точно + ~${Math.round(p.fragEs)}` : "оценка"}</small></span></div>`; }).join("")}</div>`;
@@ -811,26 +766,35 @@ function viewGame(S, key) {
   }).join("");
   const awards = (g.awards || []).filter(a => a && a[0]);
   const taggers = taggerComparison(g.players);
-  return `${header("games")}
+  return { tab: "games", html: `
   <section><span class="eyebrow">${dateRu(g.date)}${g.location ? " · " + esc(g.location) : ""}</span><h1>${esc(g.title || "Игра " + dateShort(g.date))}</h1>
 </section>
-  <section><div class="board">${board}</div></section>${g.teamEstimateNote ? `<p class="note team-estimate">${esc(g.teamEstimateNote)}</p>` : ""}
+  <section><div class="board">${board}</div></section>
   ${roundsHtml}
-  <section><div class="head"><h2>Игроки</h2><div class="seg" role="group" aria-label="Режим таблицы"><button data-gmode="tot">Всего</button><button data-gmode="rnd">За раунд</button></div></div><div class="scroll"><table id="gameTable"></table></div></section>
+  <section><div class="head"><h2>Игроки</h2>
+    <div class="seg" role="group" aria-label="Режим таблицы"><button data-gmode="tot">Всего</button><button data-gmode="rnd">За раунд</button></div>
+  </div><div class="scroll"><table id="gameTable"></table></div></section>
   ${taggers ? `<section><h2>Смена тагеров</h2>${taggers}</section>` : ""}
+  ${g.rounds?.hits ? `<section><h2>Урон по раундам</h2><div class="round-chart"></div></section>` : ""}
   <section><h2>Номинации</h2><div class="noms">${nomTiles(nomRows, who, extraNom, NOMS)}</div></section>
   ${awards.length ? `<section><h2>Ачивки</h2><div class="awards">${awards.map(([t, names, stat, txt]) => `<div class="award"><span class="nt">${esc(t)}</span><span class="row">${String(names || "").split(",").map(n => n.trim()).filter(Boolean).map(n => { const p = P.find(z => z.name === n); return p ? who(p) : esc(n); }).join(" ")}</span><span class="stat">${esc(stat)}</span><span class="txt">${esc(txt)}</span></div>`).join("")}</div></section>` : ""}
-  <section><h2>Дуэли</h2><div class="duels">${duels}</div><p class="note">Заголовки столбцов в карточке сортируют её список. Слева — сколько раз игрок попал в соперника, справа — сколько раз соперник попал в него. «Всего» — сумма, то есть как часто эти двое сходились в бою.</p></section>
-  <section><h2>Кто в кого</h2><div class="grids">${grids}</div><p class="note">Строка — кто стрелял, столбец — в кого попал.${P.some(p => p.e.recv && p.est.size) ? " Курсивом и «≈» — оценка: тагер не считан, попадания по нему поделены между стрелявшими по тому, как каждый попадал в остальных соперников и как тот попадал в него." : ""}</p></section>
-  <section><h2>Фраги</h2>${frags}<p class="note">Фраг засчитан тому, кто попал последним перед смертью. Тагеры 7-го поколения не пишут журнал, их смерти поделены между стрелявшими пропорционально попаданиям с поправкой на то, как часто стрелок добивал.</p></section>
-  <section><h2>Личные счёты</h2><p class="note">«Груша для битья» — соперник с лучшим коэффициентом игрока, «Личный кошмар» — с худшим. Коэффициент = попал / получил. Учитываются дуэли от ${MIN_MATCH_DUEL_HITS} попаданий на двоих. При равном коэффициенте выбирается дуэль с большим числом попаданий.</p><div class="scroll"><table><thead><tr><th class="l">Игрок</th><th class="l">Груша для битья</th><th class="l">Личный кошмар</th></tr></thead><tbody>${feuds}</tbody></table></div></section>
+  <section><h2>Дуэли</h2><div class="duels">${duels}</div></section>
+  <section><h2>Кто в кого</h2><div class="grids">${grids}</div>
+    <p class="note">Строка — кто стрелял, столбец — в кого.${g.hits.some(h => h[4]) ? " ≈ — оценка." : ""}</p>
+  </section>
+  <section><h2>Фраги</h2>${frags}<p class="note">Фраг получает тот, кто попал последним.</p></section>
+  <section><h2>Личные счёты</h2>
+    <p class="note">«Груша для битья» — лучший коэффициент, «Личный кошмар» — худший. От ${MIN_MATCH_DUEL_HITS} попаданий на двоих.</p>
+    <div class="scroll"><table><thead><tr><th class="l">Игрок</th><th class="l">Груша для битья</th><th class="l">Личный кошмар</th></tr></thead><tbody>${feuds}</tbody></table></div>
+  </section>
   ${state.canEdit ? `<section class="admin"><h3>Управление игрой</h3><div class="row"><a class="btn" href="#edit-${x.key}">Изменить имена, дату и ачивки</a></div><p class="note">Файл игры: <code>games/${esc(g.file)}</code>.</p></section>` : ""}
-  ${footer()}`;
+  ` };
 }
 let gameMode = "tot";
 function gameTableInit(S, key) {
   const x = allGames().find(z => z.key === key); if (!x) return;
   const m = S.models[x.i];
+  initRoundChart(m);
   const draw = () => {
     // «За раунд»: попал, получил, смерти и выстрелы делим на число раундов игры, остальное не меняется
     const R = gameMode === "rnd", pr = (p, v) => R ? div(v, p.gr) : v, nf = (v, f) => R ? r2(v) : f(v), max = Math.max(1e-9, ...m.P.map(p => pr(p, p.dealt)));
@@ -866,7 +830,7 @@ function knownNames() { // последнее имя для каждого та�
 }
 function editorHtml(g, title, isNew) {
   const names = knownNames();
-  return `${header(isNew ? "upload" : "games")}<section class="admin"><h2>${title}</h2>
+  return { tab: isNew ? "upload" : "games", html: `<section class="admin"><h2>${title}</h2>
     ${isNew ? `<p class="note">Выберите JSON из приложения LT. Сайт посчитает статистику, вы впишете имена и скачаете готовый файл игры. Сохраните его в общей папке games и пересоберите индекс.</p>
     <label>JSON игры из приложения LT<input type="file" id="file" accept=".json,application/json"></label>` : `<p class="note">Поправьте поля и скачайте файл. Сохраните его в папке games под прежним именем и пересоберите индекс.</p>`}
     <p class="msg" id="upMsg"></p>
@@ -880,7 +844,7 @@ function editorHtml(g, title, isNew) {
     <label>Ачивки, по одной в строке: Название | Игроки через запятую | цифры | текст<textarea id="fAw">${esc((g.awards || []).map(a => a.join(" | ")).join("\n"))}</textarea></label>
     <div class="row"><button class="btn main" id="publish">${isNew ? "Скачать файл игры" : "Скачать исправленный файл"}</button><a class="btn" href="#season">Отмена</a></div>
     <p class="note">Выстрелы можно поправить, если тагер посчитал странно; попадания берутся как есть.</p>` : ""}
-  </section>${footer()}`;
+  </section>` };
 }
 function readForm(g) {
   g.date = document.getElementById("fDate").value || g.date;
@@ -933,23 +897,24 @@ function editorInit(isNew, idx) {
 // ---------- маршрутизация ----------
 function render() {
   const S = season(), h = (location.hash || "#season").slice(1);
-  let html, after = () => {};
-  if (h === "games") html = viewGames(S);
-  else if (h === "players") { html = viewPlayers(S); after = () => seasonTableInit(S); }
-  else if (/^p\d+$/.test(h)) { const s = S.rows.find(r => r.key === h); html = viewPlayer(S, h); after = () => { progressInit(); if (s && s.byCls && s.byCls.auto && s.byCls.pistol) statTable("pClsTable", statCols(["name", "Оружие", r => CLS[r.cls]], true), [s.byCls.auto, s.byCls.pistol], r => CLS[r.cls], "games");
+  let page, after = () => {};
+  if (h === "games") page = viewGames(S);
+  else if (h === "players") { page = viewPlayers(S); after = () => seasonTableInit(S); }
+  else if (/^p\d+$/.test(h)) { const s = S.rows.find(r => r.key === h); page = viewPlayer(S, h); after = () => { progressInit(); if (s && s.byCls && s.byCls.auto && s.byCls.pistol) statTable("pClsTable", statCols(["name", "Оружие", r => CLS[r.cls]], true), [s.byCls.auto, s.byCls.pistol], r => CLS[r.cls], "games");
       if (s) statTable("pGunTable", statCols(["name", "Пушка", r => r.gun.name]), s.gunList, r => gunLink(r.gun), "games"); }; }
-  else if (h === "spread" || h === "perdeath") { html = viewSpread(S); after = () => spreadInit(S); }
-  else if (h === "guns") { html = viewGuns(S); after = () => gunsInit(S); }
-  else if (/^gun\d+$/.test(h)) { const g = S.guns.find(z => z.key === h); html = viewGun(S, h); after = () => g && statTable("gunPlayers", statCols(["name", "Игрок", r => r.name]), g.players, r => playerLink(r.name, S.rows, []), "ratio"); }
-  else if (h.startsWith("game-")) { html = viewGame(S, h); after = () => gameTableInit(S, h); }
-  else if (h === "upload" && state.canEdit) { html = editorHtml(draft, "Добавить игру", true); after = () => editorInit(true); }
-  else if (h.startsWith("edit-") && state.canEdit) { const x = allGames().find(z => z.key === h.slice(5)); html = x ? editorHtml(DATA.games[x.i], "Изменить игру", false) : viewSeason(S); after = () => x && editorInit(false, x.i); }
-  else { html = viewSeason(S); after = () => { seasonTableInit(S); nomsInit(); }; }
-  app.innerHTML = html; after();
+  else if (h === "guns") { page = viewGuns(S); after = () => gunsInit(S); }
+  else if (h === "duels") page = viewDuels();
+  else if (/^gun\d+$/.test(h)) { const g = S.guns.find(z => z.key === h); page = viewGun(S, h); after = () => g && statTable("gunPlayers", statCols(["name", "Игрок", r => r.name]), g.players, r => playerLink(r.name, S.rows, []), "ratio"); }
+  else if (h.startsWith("game-")) { page = viewGame(S, h); after = () => gameTableInit(S, h); }
+  else if (h === "upload" && state.canEdit) { page = editorHtml(draft, "Добавить игру", true); after = () => editorInit(true); }
+  else if (h.startsWith("edit-") && state.canEdit) { const x = allGames().find(z => z.key === h.slice(5)); page = x ? editorHtml(DATA.games[x.i], "Изменить игру", false) : viewSeason(S); after = () => x && editorInit(false, x.i); }
+  else { page = viewSeason(S); after = () => { seasonTableInit(S); nomsInit(); }; }
+  app.innerHTML = header(page.tab) + page.html + footer();
+  after();
 }
 addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
 app.innerHTML = `<div class="empty">Загружаю игры…</div>`;
-loadGames().then(render, e => { render(); app.insertAdjacentHTML("afterbegin", `<p class="msg err">Не получилось загрузить игры: ${esc(e.message)}. Обновите страницу через минуту.</p>`); });
+loadGames().then(render, () => { app.innerHTML = `<div class="empty">Не удалось загрузить игры. Обновите страницу.</div>`; });
 
 // ---------- эффекты оформления: подсветка карточек под курсором и отсчёт больших чисел ----------
 (() => {

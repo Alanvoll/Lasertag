@@ -1,0 +1,28 @@
+.round-chart {
+  --rc-muted: var(--muted, var(--mute));
+  margin: 18px 0;
+  padding: clamp(10px, 2vw, 22px);
+  background: var(--panel, var(--bg2));
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.rc-filters {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:12px}
+.rc-filters label {font-size:14px; min-width:0}
+.rc-filters select {
+  display:block; width:100%; margin-top:5px; padding:9px; color:inherit;
+  font:inherit; font-size:16px; background:var(--bg); border:1px solid var(--line); color-scheme:dark;
+}
+.rc-legend {display:flex; flex-wrap:wrap; gap:4px 16px; font-size:14px; margin:16px 0}
+.rc-legend i {display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px}
+.rc-log-note {margin:0 0 16px; padding:10px 12px; background:var(--bg); font-size:14px; line-height:1.45}
+.rc-summary,.rc-row {display:grid; grid-template-columns:2ch repeat(2,minmax(0,1fr)); gap:clamp(8px,2vw,28px)}
+.rc-summary {font-size:14px; margin-bottom:10px}
+.rc-summary div:first-child {grid-column:2}
+.rc-summary b {display:block; font-size:clamp(14px,2vw,18px)}
+.rc-row {font-size:14px; line-height:1.75; align-items:center}
+.rc-row > span {color:var(--rc-muted); text-align:right}
+.rc-row .rc-na {text-align:center}
+.rc-swap {margin-top:5px; padding-top:5px; border-top:1px dashed var(--rc-muted)}
+.rc-bar {display:grid; grid-template-columns:1fr 3ch; align-items:center; gap:5px; text-align:right}
+.rc-bar span {display:flex; height:12px; background:var(--line)}
+.rc-bar i {display:block}
