@@ -188,6 +188,10 @@ thead th[aria-sort="ascending"] button::after { content: " ↑"; color: var(--go
 .dpart-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px }
 .dpart-h > * { white-space: nowrap }
 .dpart-s { margin-left: auto; color: var(--muted); font-size: 12px }
+.duel-teams { border-top: 1px dashed var(--line); margin-top: 5px }
+.duel-teams summary { padding: 9px 0 3px; cursor: pointer; color: var(--muted); font-size: 13px }
+.duel-teams summary:is(:hover, :focus-visible) { color: var(--fg) }
+.duel-teams[open] summary { padding-bottom: 12px }
 .prow { display: grid; grid-template-columns: minmax(150px, 240px) minmax(0, 1fr) 64px 64px 84px; gap: 12px; align-items: center }
 .pn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0 }
 .ptrack { display: flex; height: 14px; border-radius: 3px; background: var(--panel2); overflow: hidden }

@@ -736,6 +736,23 @@ function viewGame(S, key) {
         <span class="half rgt"><i style="--c:${r.co};width:${(r.took / mx * 72).toFixed(1)}%"></i><span class="num">${A(r.et)}${r.took}</span></span><span class="bal">${A(r.eg || r.et)}${r.gave + r.took}</span><span class="bal">${A(r.eg || r.et)}${coefS(r.gave, r.took)}</span></div>`).join("");
   const byRatio = rows => rows.sort((a, b) => b.gave / (b.took || .5) - a.gave / (a.took || .5));
   const otherTeam = t => teamIds.find(z => z !== t) ?? t;
+  // В общей дуэли цветные отрезки показывают известные команды стрелка.
+  // Неопределённая часть входит в длину полосы и отмечается серым.
+  const duelBar = (a, v, direction) => {
+    const total = val(a, v);
+    if (!total) return TEAMS[a.teams.find(t => !v.teams.includes(t))]?.c ?? "var(--muted)";
+    let end = 0;
+    const stops = [];
+    for (const t of [...teamIds, null]) {
+      const n = valT(a, v, t);
+      if (!n) continue;
+      const color = TEAMS[t]?.c ?? "var(--muted)";
+      if (n === total) return color;
+      stops.push(`${color} ${100 * end / total}% ${100 * (end + n) / total}%`);
+      end += n;
+    }
+    return `linear-gradient(to ${direction}, ${stops.join(", ")})`;
+  };
   const duels = [...P].sort((a, b) => b.ratio - a.ratio).map(p => {
     let body;
     if (!p.swap) body = dhd + drowsHtml(byRatio(p.foes.map(o => {
@@ -751,9 +768,13 @@ function viewGame(S, key) {
       const gs = sum(rows, r => r.gave), ks = sum(rows, r => r.took);
       return `<div class="dpart"><div class="dpart-h">${dot(t)}<b>За ${TEAMS[t].name.toLowerCase().replace(/е$/, "х")}</b><span class="muted">${when(p, t)}</span><span class="dpart-s num">${gs} : ${ks} · ${coefS(gs, ks)}</span></div>${dhd}${drowsHtml(rows, maxPair)}</div>`;
     }).join("");
-    if (p.swap && missing) {
-      const rows = p.foes.map(o => ({ o, gave: valT(p, o, null), took: valT(o, p, null), cp: "var(--muted)", co: "var(--muted)" })).filter(r => r.gave || r.took);
-      if (rows.length) body += `<div class="dpart"><div class="dpart-h">Без привязки к команде</div>${dhd}${drowsHtml(rows, maxPair)}</div>`;
+    if (p.swap && missing && p.foes.some(o => valT(p, o, null) || valT(o, p, null))) {
+      const rows = byRatio(p.foes.map(o => ({
+        o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
+        cp: duelBar(p, o, "left"), co: duelBar(o, p, "right")
+      })));
+      body = `<div class="dpart duel-total">${dhd}${drowsHtml(rows, maxPair)}</div>
+        <details class="duel-teams"><summary>По командам</summary>${body}</details>`;
     }
     return `<div class="duel"><div class="duel-head"><div>${who(p)}<span class="duel-sum">попал ${A(p.e.dealt)}${p.dealt} · получил ${A(p.e.recv)}${p.recv}</span></div><div class="ratio">${A(p.e.ratio)}${r2(p.ratio)}<small>попал / получил</small></div></div>
       <div class="drows" data-sortable>${body}</div></div>`;
