@@ -683,8 +683,6 @@ function viewGame(S, key) {
   const limits = teamHitLimits(g);
   const missing = limits.count;
   const missingNote = limits.note(m);
-  const taggerNote = P.some(p => p.segs.some(s => s.scope === "tagger"))
-    ? '<p class="note">Прочерк означает, что после смены составов данные тагеров 7-го поколения нельзя разделить по командам.</p>' : "";
   // табло
   const teamMvp = {};
   const board = teamIds.map(t => {
@@ -697,7 +695,11 @@ function viewGame(S, key) {
     return `<div class="team" style="--c:${TEAMS[t].c}"><div class="team-name"><b>${TEAMS[t].name}</b><span>${mem.map(p => esc(p.name) + (p.swap ? ` (${when(p, t)})` : "")).join(", ")}</span></div>
       <div class="score"${missing ? " data-range" : ""}>${A(eD)}${limits.range(dealt)}<small>попаданий</small></div>
       <dl class="kv"><div><dt>Получил</dt><dd>${missing ? limits.range(knownReceived) : A(eR) + fmt(wholeTagger ? knownReceived : recv)}</dd></div><div><dt>Попал / получил</dt><dd>${missing ? limits.ratio(dealt, knownReceived) : A(eD || eR) + r2(div(dealt, wholeTagger ? knownReceived : recv))}</dd></div>
-      ${m.winners.length ? `<div><dt>Раундов</dt><dd>${won}</dd></div>` : ""}<div><dt>Смертей</dt><dd>${wholeTagger ? "—" : A(eK) + deaths}</dd></div><div><dt>Выстрелов</dt><dd>${wholeTagger ? "—" : A(eS) + fmt(shots)}</dd></div><div><dt>Точность</dt><dd>${wholeTagger || missing ? "—" : A(eD || eS) + pct(div(dealt, shots))}</dd></div></dl>
+      ${m.winners.length ? `<div><dt>Раундов</dt><dd>${won}</dd></div>` : ""}
+      ${wholeTagger ? "" : `<div><dt>Смертей</dt><dd>${A(eK)}${deaths}</dd></div>
+      <div><dt>Выстрелов</dt><dd>${A(eS)}${fmt(shots)}</dd></div>`}
+      ${wholeTagger || missing ? "" : `<div><dt>Точность</dt><dd>${A(eD || eS)}${pct(div(dealt, shots))}</dd></div>`}
+      </dl>
       </div>`;
   }).join("");
   // раунды
@@ -736,7 +738,13 @@ function viewGame(S, key) {
   const otherTeam = t => teamIds.find(z => z !== t) ?? t;
   const duels = [...P].sort((a, b) => b.ratio - a.ratio).map(p => {
     let body;
-    if (!p.swap) body = dhd + drowsHtml(byRatio(p.foes.map(o => ({ o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p), cp: TEAMS[p.teams[0]].c, co: TEAMS[o.teams[0]].c }))), maxPair);
+    if (!p.swap) body = dhd + drowsHtml(byRatio(p.foes.map(o => {
+      // Соперник мог начать игру в нашей команде. Цвет берём из его попаданий по нам.
+      const team = p.teams[0];
+      const opponent = o.teams.find(t => valT(o, p, t) > 0) ?? o.teams.find(t => t !== team);
+      return { o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
+        cp: TEAMS[team].c, co: TEAMS[opponent]?.c ?? "var(--muted)" };
+    })), maxPair);
     else body = p.teams.map(t => { // сменил команду: отдельный блок за каждую
       const u = otherTeam(t);
       const rows = byRatio(P.filter(o => o !== p).map(o => ({ o, gave: valT(p, o, t), took: valT(o, p, u), cp: TEAMS[t].c, co: TEAMS[u].c })).filter(r => r.gave || r.took));
@@ -781,7 +789,7 @@ function viewGame(S, key) {
   return { tab: "games", html: `
   <section><span class="eyebrow">${dateRu(g.date)}${g.location ? " · " + esc(g.location) : ""}</span><h1>${esc(g.title || "Игра " + dateShort(g.date))}</h1>
 </section>
-  <section><div class="board">${board}</div>${missingNote}${taggerNote}</section>
+  <section><div class="board">${board}</div>${missingNote}</section>
   ${roundsHtml}
   <section><div class="head"><h2>Игроки</h2>
     <div class="seg" role="group" aria-label="Режим таблицы"><button data-gmode="tot">Всего</button><button data-gmode="rnd">За раунд</button></div>
