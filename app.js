@@ -337,8 +337,9 @@ function gameCards(S) {
   if (!list.length) return `<div class="empty">Игр пока нет.${state.canEdit ? ' <a href="#upload">Добавьте первую</a>.' : ""}</div>`;
   return `<div class="games">${list.map(({ g, i, key }) => {
     const m = S.models[i], sc = scoreOf(m);
+    const limits = teamHitLimits(g);
     return `<a class="gcard" href="#${key}"><span class="date">${dateShort(g.date)}${g.location ? " · " + esc(g.location) : ""}</span><h3>${esc(g.title || "Игра " + dateShort(g.date))}</h3>
-      <span class="gscore">${hitsOf(m).map(([t, n]) => `<span class="num" style="color:${TEAMS[t].c}">${n}</span>`).join('<span class="muted">:</span>')}<small>попадания</small></span>
+      <span class="gscore"${limits.count ? " data-range" : ""}>${hitsOf(m).map(([t, n]) => `<span class="num" style="color:${TEAMS[t].c}">${limits.range(n)}</span>`).join('<span class="muted">:</span>')}<small>попадания</small></span>
       ${sc.kind === "раунды" ? `<span class="grounds"><span class="muted">Раунды</span> ${sc.parts.map(([t, n]) => `<b style="color:${TEAMS[t].c}">${n}</b>`).join('<span class="muted">:</span>')}</span>` : ""}
       <span class="gmeta">${plural(m.P.length, ["игрок", "игрока", "игроков"])}${m.winners.length ? " · " + plural(m.winners.length, ["раунд", "раунда", "раундов"]) : ""}</span>
       </a>`;
@@ -679,17 +680,24 @@ function viewGame(S, key) {
     : p.teams[0] === t ? "до смены" : "после смены";
   const inTeam = t => P.filter(p => p.teams.includes(t)).sort((a, b) => a.swap - b.swap);
   const segOf = (p, t) => p.segs.filter(s => s.team === t);
+  const limits = teamHitLimits(g);
+  const missing = limits.count;
+  const missingNote = limits.note(m);
+  const taggerNote = P.some(p => p.segs.some(s => s.scope === "tagger"))
+    ? '<p class="note">Прочерк означает, что после смены составов данные тагеров 7-го поколения нельзя разделить по командам.</p>' : "";
   // табло
   const teamMvp = {};
   const board = teamIds.map(t => {
     const mem = inTeam(t), dealt = sum(P, a => sum(P, v => valT(a, v, t)));
     const recv = sum(mem, p => sum(segOf(p, t), s => s.recv)), shots = sum(mem, p => sum(segOf(p, t), s => s.shots)), deaths = sum(mem, p => sum(segOf(p, t), s => s.deaths));
     const won = m.winners.filter(w => w === t).length, tm = mem.filter(p => m.shareT(p, t) > .5).sort((a, b) => m.mvpT(b, t) - m.mvpT(a, t))[0]; // MVP команды — среди тех, кто играл за неё большую часть игры, по сделанному за неё
+    const wholeTagger = mem.some(p => p.segs.some(s => s.scope === "tagger"));
+    const knownReceived = sum(g.hits, ([, , side, n]) => side != null && side !== t ? n : 0);
     const eD = P.some(v => !v.teams.includes(t) && v.est.has("recv") && P.some(a => estH(a, v))), eR = mem.some(p => p.e.recv), eK = mem.some(p => p.e.deaths), eS = mem.some(p => p.e.shots);
     return `<div class="team" style="--c:${TEAMS[t].c}"><div class="team-name"><b>${TEAMS[t].name}</b><span>${mem.map(p => esc(p.name) + (p.swap ? ` (${when(p, t)})` : "")).join(", ")}</span></div>
-      <div class="score">${A(eD)}${fmt(dealt)}<small>попаданий</small></div>
-      <dl class="kv"><div><dt>Получил</dt><dd>${A(eR)}${fmt(recv)}</dd></div><div><dt>Попал / получил</dt><dd>${A(eD || eR)}${r2(div(dealt, recv))}</dd></div>
-      ${m.winners.length ? `<div><dt>Раундов</dt><dd>${won}</dd></div>` : ""}<div><dt>Смертей</dt><dd>${A(eK)}${deaths}</dd></div><div><dt>Выстрелов</dt><dd>${A(eS)}${fmt(shots)}</dd></div><div><dt>Точность</dt><dd>${A(eD || eS)}${pct(div(dealt, shots))}</dd></div></dl>
+      <div class="score"${missing ? " data-range" : ""}>${A(eD)}${limits.range(dealt)}<small>попаданий</small></div>
+      <dl class="kv"><div><dt>Получил</dt><dd>${missing ? limits.range(knownReceived) : A(eR) + fmt(wholeTagger ? knownReceived : recv)}</dd></div><div><dt>Попал / получил</dt><dd>${missing ? limits.ratio(dealt, knownReceived) : A(eD || eR) + r2(div(dealt, wholeTagger ? knownReceived : recv))}</dd></div>
+      ${m.winners.length ? `<div><dt>Раундов</dt><dd>${won}</dd></div>` : ""}<div><dt>Смертей</dt><dd>${wholeTagger ? "—" : A(eK) + deaths}</dd></div><div><dt>Выстрелов</dt><dd>${wholeTagger ? "—" : A(eS) + fmt(shots)}</dd></div><div><dt>Точность</dt><dd>${wholeTagger || missing ? "—" : A(eD || eS) + pct(div(dealt, shots))}</dd></div></dl>
       </div>`;
   }).join("");
   // раунды
@@ -735,6 +743,10 @@ function viewGame(S, key) {
       const gs = sum(rows, r => r.gave), ks = sum(rows, r => r.took);
       return `<div class="dpart"><div class="dpart-h">${dot(t)}<b>За ${TEAMS[t].name.toLowerCase().replace(/е$/, "х")}</b><span class="muted">${when(p, t)}</span><span class="dpart-s num">${gs} : ${ks} · ${coefS(gs, ks)}</span></div>${dhd}${drowsHtml(rows, maxPair)}</div>`;
     }).join("");
+    if (p.swap && missing) {
+      const rows = p.foes.map(o => ({ o, gave: valT(p, o, null), took: valT(o, p, null), cp: "var(--muted)", co: "var(--muted)" })).filter(r => r.gave || r.took);
+      if (rows.length) body += `<div class="dpart"><div class="dpart-h">Без привязки к команде</div>${dhd}${drowsHtml(rows, maxPair)}</div>`;
+    }
     return `<div class="duel"><div class="duel-head"><div>${who(p)}<span class="duel-sum">попал ${A(p.e.dealt)}${p.dealt} · получил ${A(p.e.recv)}${p.recv}</span></div><div class="ratio">${A(p.e.ratio)}${r2(p.ratio)}<small>попал / получил</small></div></div>
       <div class="drows" data-sortable>${body}</div></div>`;
   }).join("");
@@ -769,7 +781,7 @@ function viewGame(S, key) {
   return { tab: "games", html: `
   <section><span class="eyebrow">${dateRu(g.date)}${g.location ? " · " + esc(g.location) : ""}</span><h1>${esc(g.title || "Игра " + dateShort(g.date))}</h1>
 </section>
-  <section><div class="board">${board}</div></section>
+  <section><div class="board">${board}</div>${missingNote}${taggerNote}</section>
   ${roundsHtml}
   <section><div class="head"><h2>Игроки</h2>
     <div class="seg" role="group" aria-label="Режим таблицы"><button data-gmode="tot">Всего</button><button data-gmode="rnd">За раунд</button></div>
@@ -779,7 +791,7 @@ function viewGame(S, key) {
   <section><h2>Номинации</h2><div class="noms">${nomTiles(nomRows, who, extraNom, NOMS)}</div></section>
   ${awards.length ? `<section><h2>Ачивки</h2><div class="awards">${awards.map(([t, names, stat, txt]) => `<div class="award"><span class="nt">${esc(t)}</span><span class="row">${String(names || "").split(",").map(n => n.trim()).filter(Boolean).map(n => { const p = P.find(z => z.name === n); return p ? who(p) : esc(n); }).join(" ")}</span><span class="stat">${esc(stat)}</span><span class="txt">${esc(txt)}</span></div>`).join("")}</div></section>` : ""}
   <section><h2>Дуэли</h2><div class="duels">${duels}</div></section>
-  <section><h2>Кто в кого</h2><div class="grids">${grids}</div>
+  <section><h2>Кто в кого</h2><div class="grids">${grids}</div>${missingNote}
     <p class="note">Строка — кто стрелял, столбец — в кого.${g.hits.some(h => h[4]) ? " ≈ — оценка." : ""}</p>
   </section>
   <section><h2>Фраги</h2>${frags}<p class="note">Фраг получает тот, кто попал последним.</p></section>

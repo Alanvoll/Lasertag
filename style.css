@@ -293,6 +293,8 @@ thead tr.grp th.gsep { text-align: left }
 :root .gcard:hover { transform: translateY(-5px); box-shadow: 0 0 0 1px var(--gold), 0 22px 40px -22px rgba(255,122,26,.7) }
 :root .gcard h3 { font-size: 17px }
 :root .gscore { font: 700 44px/1 var(--display) }
+:root .gscore[data-range] { font-size: 21px; gap: 5px }
+.gscore[data-range] .num { white-space: nowrap }
 :root thead { background: #10121b }
 :root thead th { font-size: 11px; color: var(--muted) }
 :root tbody tr:hover { background: rgba(255,122,26,.07) }
@@ -310,6 +312,7 @@ thead tr.grp th.gsep { text-align: left }
 :root .team-name b { font: 800 26px var(--display); text-transform: uppercase; color: #fff }
 :root .team-name span { color: rgba(255,255,255,.8) }
 :root .score { font: 700 clamp(56px, 10vw, 96px)/.95 var(--display); letter-spacing: -.03em; margin-top: 10px }
+:root .score[data-range] { font-size: clamp(36px, 7vw, 80px) }
 :root :is(.ratio, .pavg, .ptot) { font-family: var(--display); font-weight: 700; font-size: 24px }
 :root .strip i { border-radius: 0 }
 :root .foot { border-top: 5px solid var(--gold); padding-top: 18px; font-family: var(--mono); letter-spacing: .08em; text-transform: uppercase }

@@ -1,3 +1,30 @@
+// В hits цвет null означает остаток после учёта гарантированных попаданий.
+// Каждое такое попадание достанется только одной команде, в личном итоге оно уже есть.
+function teamHitLimits(g) {
+  const pending = g.hits.filter(h => h[2] == null);
+  const count = sum(pending, h => h[3]);
+  const range = n => count ? `${fmt(n)}–${fmt(n + count)}` : fmt(n);
+  const ratio = (given, taken) => {
+    const low = r2(div(given, taken + count)), high = r2(div(given + count, taken));
+    return low === high ? low : `${low}–${high}`;
+  };
+  const note = m => {
+    if (!count) return "";
+    const pairs = pending.map(([a, b, , n]) =>
+      `${esc(g.players[a].name)} → ${esc(g.players[b].name)} · ${n}`);
+    const total = sum(g.hits, h => h[3]);
+    const scores = hitsOf(m).sort((a, b) => b[1] - a[1]);
+    let lead = "";
+    if (scores.length === 2) {
+      const [[team, first], [, second]] = scores;
+      const gap = first - second;
+      if (gap > count) lead = `<b>${TEAMS[team].name} впереди на ${fmt(gap - count)}–${plural(gap + count, HIT)}.</b> `;
+    }
+    return `<p class="note">${lead}Все ${plural(total, HIT)} учтены. Для ${fmt(count)} попаданий неизвестна команда стрелка. ${pairs.join(", ")}.</p>`;
+  };
+  return { count, range, ratio, note };
+}
+
 // rounds.hits хранит по одному массиву на раунд. Запись — [индекс стрелка, индекс цели, урон].
 function initRoundChart({ g, P, val }) {
   const root = document.querySelector(".round-chart");
