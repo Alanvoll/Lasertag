@@ -762,7 +762,9 @@ function viewGame(S, key) {
       return { o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
         cp: TEAMS[team].c, co: TEAMS[opponent]?.c ?? "var(--muted)" };
     })), maxPair);
-    else if (missing && p.foes.some(o => valT(p, o, null) || valT(o, p, null))) {
+    // Если распределение по командам оценочное, показываем точный итог дуэли за всю игру.
+    else if (g.estimatedTeamSplits?.some(pair => pair.includes(p.i)) ||
+             (missing && p.foes.some(o => valT(p, o, null) || valT(o, p, null)))) {
       const rows = byRatio(p.foes.map(o => ({
         o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
         cp: duelBar(p, o, "left"), co: duelBar(o, p, "right")
