@@ -762,20 +762,18 @@ function viewGame(S, key) {
       return { o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
         cp: TEAMS[team].c, co: TEAMS[opponent]?.c ?? "var(--muted)" };
     })), maxPair);
-    else body = p.teams.map(t => { // сменил команду: отдельный блок за каждую
+    else if (missing && p.foes.some(o => valT(p, o, null) || valT(o, p, null))) {
+      const rows = byRatio(p.foes.map(o => ({
+        o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
+        cp: duelBar(p, o, "left"), co: duelBar(o, p, "right")
+      })));
+      body = `<div class="dpart duel-total">${dhd}${drowsHtml(rows, maxPair)}</div>`;
+    } else body = p.teams.map(t => { // сменил команду: отдельный блок за каждую
       const u = otherTeam(t);
       const rows = byRatio(P.filter(o => o !== p).map(o => ({ o, gave: valT(p, o, t), took: valT(o, p, u), cp: TEAMS[t].c, co: TEAMS[u].c })).filter(r => r.gave || r.took));
       const gs = sum(rows, r => r.gave), ks = sum(rows, r => r.took);
       return `<div class="dpart"><div class="dpart-h">${dot(t)}<b>За ${TEAMS[t].name.toLowerCase().replace(/е$/, "х")}</b><span class="muted">${when(p, t)}</span><span class="dpart-s num">${gs} : ${ks} · ${coefS(gs, ks)}</span></div>${dhd}${drowsHtml(rows, maxPair)}</div>`;
     }).join("");
-    if (p.swap && missing && p.foes.some(o => valT(p, o, null) || valT(o, p, null))) {
-      const rows = byRatio(p.foes.map(o => ({
-        o, gave: val(p, o), took: val(o, p), eg: estH(p, o), et: estH(o, p),
-        cp: duelBar(p, o, "left"), co: duelBar(o, p, "right")
-      })));
-      body = `<div class="dpart duel-total">${dhd}${drowsHtml(rows, maxPair)}</div>
-        <details class="duel-teams"><summary>По командам</summary>${body}</details>`;
-    }
     return `<div class="duel"><div class="duel-head"><div>${who(p)}<span class="duel-sum">попал ${A(p.e.dealt)}${p.dealt} · получил ${A(p.e.recv)}${p.recv}</span></div><div class="ratio">${A(p.e.ratio)}${r2(p.ratio)}<small>попал / получил</small></div></div>
       <div class="drows" data-sortable>${body}</div></div>`;
   }).join("");
